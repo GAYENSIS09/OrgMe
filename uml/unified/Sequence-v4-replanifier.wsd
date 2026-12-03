@@ -1,0 +1,71 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Séquence B : replanification douce
+' Source : docs/architecture/orgme-v4-fdd.md §5/§7
+' Le Core détecte les séances manquées : aucun autre participant
+' ne porte ce rôle. Aucune modification sans confirmation.
+' ============================================================
+
+title OrgMe v4 — Flux B : séances manquées et replanification douce
+
+participant "Core API (Django REST)" as Core
+database "Base relationnelle" as DB
+queue "Broker d'événements" as Broker
+
+box "Agent Orchestrator (rôles internes)" #EAF2FB
+  participant "Orchestrateur" as Orch
+  participant "Planificateur" as Planner
+  participant "Gardien" as Guard
+end box
+
+participant "Application Android" as Mobile
+actor "Apprenant" as Learner
+participant "Notification Worker" as Notify
+
+== 1. Détection par le Core ==
+
+Core -> DB : lire TimeSlot, CompletionMarker et dépendances
+DB --> Core : 3 séances manquées sur 2 semaines
+Core -> DB : marquer TimeSlot.status = MISSED
+Core -> Broker : planning.session.missed.v1 {pathId, raisons}
+
+== 2. Proposition (jamais d'application directe) ==
+
+Broker -> Orch : consommer planning.session.missed.v1
+activate Orch
+Orch -> Planner : alléger le parcours, activer le mode survie
+Planner --> Orch : ReplanProposal {raison, nouveaux créneaux}
+Orch -> Guard : vérifier dépendances et faisabilité
+Guard --> Orch : avis de cohérence
+Orch -> Core : DecisionRecord + ReplanProposal (statut PROPOSEE)
+deactivate Orch
+Core -> DB : enregistrer proposition et décision
+Core -> Broker : orchestrator.decision.recorded.v1
+
+== 3. Confirmation explicite ==
+
+Core -> Mobile : proposition de replanification
+Mobile --> Learner : « Alléger cette semaine ? »
+Learner -> Mobile : confirmer ou refuser
+Mobile -> Core : POST décision apprenant
+
+alt Confirmée
+  Core -> DB : appliquer nouveaux TimeSlot
+  Core -> Broker : planning.slot.changed.v1
+  Broker -> Notify : reprogrammer les rappels
+  Notify -> Notify : recalculer créneaux et heures calmes
+  Core --> Mobile : parcours ajusté
+else Refusée
+  Core -> DB : conserver le parcours initial
+  Core -> Broker : orchestrator.decision.recorded.v1 (REJETEE)
+  Core --> Mobile : parcours inchangé, explication conservée
+end
+
+note over Core, Planner
+  Aucun « Planificateur de séances » n'existe :
+  la détection appartient au Core, la proposition
+  à l'Orchestrateur, la décision à l'apprenant.
+end note
+
+@enduml

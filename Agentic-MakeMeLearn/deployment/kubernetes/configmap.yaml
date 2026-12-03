@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentic-make-me-learn-config
+  labels:
+    app.kubernetes.io/name: agentic-make-me-learn
+    app.kubernetes.io/part-of: agentic-make-me-learn
+data:
+  APP_NAME: Agentic-MakeMeLearn
+  APP_ENV: production
+  DEBUG: "false"
+  API_PREFIX: /api/v1
+  DEFAULT_TIMEZONE: UTC
+  MAX_UPLOAD_MB: "25"
+  STORAGE_BACKEND: s3

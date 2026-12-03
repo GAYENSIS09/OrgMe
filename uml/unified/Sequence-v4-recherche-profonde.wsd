@@ -1,0 +1,84 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Séquence D : recherche profonde, citations et images
+' Source : docs/architecture/orgme-v4-fdd.md §7/§8
+' Citation et image ne sont insérées que sur choix explicite.
+' ============================================================
+
+title OrgMe v4 — Flux D : recherche web sous contrôle de l'apprenant
+
+actor "Apprenant" as Learner
+participant "Application Android" as Mobile
+participant "Core API (Django REST)" as Core
+database "Base relationnelle" as DB
+queue "Broker d'événements" as Broker
+
+box "Agent Orchestrator (rôles internes)" #EAF2FB
+  participant "Orchestrateur" as Orch
+  participant "Chercheur" as Researcher
+  participant "Coach" as Coach
+  participant "Gardien" as Guard
+end box
+
+participant "Sources web" as Web
+participant "Fournisseur LLM" as LLM
+participant "Cache de ressources" as Cache
+
+== 1. Demande et coût ==
+
+Learner -> Mobile : « Approfondis ce sous-chapitre,\navec des sources »
+Mobile -> Core : POST recherche profonde {chapitreId, optClarification}
+Core -> Core : vérifier CostPolicy et quota du plan
+Core -> Broker : orchestrator.search.requested.v1
+Broker -> Orch : consommer la demande
+activate Orch
+
+== 2. Recherche et vérification ==
+
+Orch -> Researcher : explorer chapitres et sous-chapitres
+Researcher -> Web : recherche, fichiers, ressources
+Web --> Researcher : candidats + métadonnées
+Researcher -> Guard : vérifier source, date, fiabilité,\ncitation, image, droit d'usage
+Guard --> Researcher : avis de conformité
+Researcher --> Orch : ressources retenues
+
+== 3. Pédagogie et clarification ==
+
+Orch -> Coach : structurer avec Feynman,\nactive recall et répétition espacée
+Coach -> LLM : inférence (budget tracé)
+LLM --> Coach : projet de réponse
+opt Clarification souhaitée
+  Coach -> Orch : questions d'éclaircissement
+  Orch -> Core : orchestrator.clarification.requested.v1
+  Core --> Mobile : questions
+  Mobile --> Learner : « Précisez votre objectif »
+  Learner -> Mobile : précisions
+  Mobile -> Core : réponse
+end
+
+== 4. Retour contrôlé ==
+
+Coach --> Orch : réponse, quiz et cartes proposées
+Orch -> Core : DecisionRecord + ressources + Citation
+deactivate Orch
+Core --> Mobile : proposition (rien n'est inséré automatiquement)
+Learner -> Mobile : choisir joindre citation / image
+Mobile -> Core : confirmation du choix
+Core -> DB : mémoire de préférence (si consentement)
+
+== 5. Cache et coût tracé ==
+
+Orch -> Cache : mettre en cache les ressources vérifiées
+Orch -> Core : QuotaUsage {tokensConsommes, rechercheProfonde}
+Core --> Mobile : réponse finale avec sources visibles
+
+note over Core, Learner
+  Aucune citation ni image
+  n'est ajoutée sans choix explicite.
+  La recherche légère reste le
+  chemin par défaut quand le quota
+  est épuisé.
+end note
+
+@enduml

@@ -1,0 +1,78 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Cas d'utilisation : science d'apprentissage et auto-soin
+' Source : docs/architecture/orgme-v4-fdd.md §6/§8
+' Les principes sont des mécanismes du produit, pas du texte récité.
+' ============================================================
+
+title OrgMe v4 — Apprendre avec des mécanismes éprouvés
+
+left to right direction
+skinparam packageStyle rect
+
+actor "Apprenant" as Learner
+
+rectangle "OrgMe — boucle d'apprentissage" {
+
+  package "Principes appliqués" {
+    usecase "Expliquer avec Feynman" as UCFeynman
+    usecase "Réciter en active recall" as UCRecall
+    usecase "Réviser en répétition espacée" as UCSpaced
+    usecase "Observer sa métacognition" as UCMeta
+  }
+
+  package "Preuves de maîtrise" {
+    usecase "Passer un mini-quiz\npar chapitre" as UCQuiz
+    usecase "Corriger un exercice" as UCExercise
+    usecase "Faire évaluer un projet" as UCProject
+    usecase "Marquer une séance\naccomplie (signal faible)" as UCWeak
+  }
+
+  package "Organisation et soin de soi" {
+    usecase "Organiser les tâches\nde la semaine" as UCTasks
+    usecase "Planifier une activité\nsportive ou un repos" as UCSelfCare
+  }
+}
+
+UCQuiz ..> UCFeynman : <<include>>
+UCQuiz ..> UCRecall : <<include>>
+UCSpaced ..> UCRecall : <<include>>
+UCMeta ..> UCSpaced : <<extend>>
+UCExercise ..> UCFeynman : <<extend>>
+UCProject ..> UCMeta : <<extend>>
+UCWeak ..> UCQuiz : <<extend>>
+UCSelfCare ..> UCTasks : <<extend>>
+
+Learner --> UCFeynman
+Learner --> UCRecall
+Learner --> UCSpaced
+Learner --> UCMeta
+Learner --> UCQuiz
+Learner --> UCExercise
+Learner --> UCProject
+Learner --> UCTasks
+Learner --> UCSelfCare
+
+note right of UCFeynman
+  Feynman, active recall et
+  répétition espacée sont des
+  mécanismes du produit :
+  quiz, cartes, exercices,
+  projets et tâches les portent.
+end note
+
+note bottom of UCSelfCare
+  « Prendre soin de soi » fait
+  partie du parcours, pas d'un
+  module séparé ni d'un bonus.
+end note
+
+legend bottom right
+  <b>Lecture</b>
+  La case « terminé » reste un
+  signal faible distinct de la
+  preuve de maîtrise.
+endlegend
+
+@enduml

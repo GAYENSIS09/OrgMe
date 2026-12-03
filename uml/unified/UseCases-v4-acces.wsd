@@ -1,0 +1,74 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Cas d'utilisation : accès, réglages et portabilité
+' Source : docs/architecture/orgme-v4-fdd.md §6/§8
+' Détails repris de note.md §8/§9 et des cas v1/v2.
+' ============================================================
+
+title OrgMe v4 — Accéder, régler, importer, exporter, partir
+
+left to right direction
+skinparam packageStyle rect
+
+actor "Apprenant" as Learner
+actor "Administrateur" as Admin
+
+rectangle "OrgMe — espace personnel" {
+
+  package "Identité et profil" {
+    usecase "Accéder à son espace\n(inscription / connexion)" as UCAccess
+    usecase "Consulter son profil" as UCProfile
+    usecase "Supprimer son compte\net ses données" as UCDelete
+  }
+
+  package "Réglages et portabilité" {
+    usecase "Configurer langue,\ncouleurs et accessibilité" as UCConfig
+    usecase "Importer un planning\n(JSON / XML d'échange)" as UCImport
+    usecase "Exporter un planning\n(JSON, XML, image)" as UCExport
+    usecase "Éditer en texte\nou graphiquement" as UCEdit
+    usecase "Naviguer la semaine\net ses créneaux" as UCNavigate
+  }
+
+  package "Administration" {
+    usecase "Gérer les utilisateurs\net les permissions fines" as UCUsers
+    usecase "Consulter le journal\nd'activité" as UCLogs
+  }
+}
+
+UCConfig ..> UCProfile : <<extend>>
+UCExport ..> UCImport : <<extend>>
+UCNavigate ..> UCEdit : <<extend>>
+UCDelete ..> UCAccess : <<extend>>
+UCLogs ..> UCUsers : <<include>>
+
+Learner --> UCAccess
+Learner --> UCProfile
+Learner --> UCDelete
+Learner --> UCConfig
+Learner --> UCImport
+Learner --> UCExport
+Learner --> UCNavigate
+Admin --> UCUsers
+Admin --> UCLogs
+
+note right of UCImport
+  JSON canonique avec schemaVersion.
+  XML converti à la frontière :
+  jamais source de vérité.
+end note
+
+note bottom of UCDelete
+  Suppression de compte et
+  effacement des données sensibles,
+  dont les signaux de bien-être.
+end note
+
+legend bottom right
+  <b>Lecture</b>
+  Les détails d'implémentation
+  (credentials, login, filtres de logs)
+  ne sont pas des cas d'utilisation.
+endlegend
+
+@enduml

@@ -1,0 +1,87 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Cas d'utilisation H3 (social et ludique)
+' Source : docs/architecture/orgme-v4-fdd.md
+' ============================================================
+
+title OrgMe v4 — Cas d'utilisation H3 : apprendre avec les autres
+
+left to right direction
+skinparam packageStyle rect
+
+actor "Apprenant" as Learner
+actor "Mentor / Enseignant" as Mentor
+actor "Administrateur" as Admin
+
+rectangle "OrgMe — horizons sociaux" {
+
+  package "Partage et groupes" {
+    usecase "Parcourir la bibliothèque\npublique" as UCLibrary
+    usecase "Partager un parcours" as UCShare
+    usecase "Cloner un parcours\npublic" as UCClone
+    usecase "Rejoindre un groupe\nd'étude" as UCGroup
+    usecase "Synchroniser les créneaux\ndu groupe" as UCSync
+    usecase "Voir la progression\ndu groupe" as UCGroupProgress
+    usecase "Trouver un binôme\nde responsabilité" as UCPair
+  }
+
+  package "Mentorat et organisation" {
+    usecase "Suivre plusieurs\napprenants" as UCMentor
+    usecase "Évaluer un projet\nsous consentement" as UCEvaluate
+    usecase "Créer un espace\norganisation" as UCOrg
+  }
+
+  package "Gamification mesurée" {
+    usecase "Gagner XP et rangs\npar régularité" as UCXP
+    usecase "Accomplir une quête\nquotidienne légère" as UCQuest
+    usecase "Relever un donjon-projet" as UCDungeon
+    usecase "Affronter un boss-examen" as UCBOSS
+    usecase "Compter un jour de repos\ncomme une réussite" as UCRest
+  }
+}
+
+UCClone ..> UCLibrary : <<include>>
+UCClone ..> UCShare : <<include>>
+UCDungeon ..> UCQuest : <<extend>>
+UCBOSS ..> UCDungeon : <<extend>>
+UCSync ..> UCGroup : <<include>>
+UCGroupProgress ..> UCGroup : <<extend>>
+UCPair ..> UCGroup : <<extend>>
+UCMentor ..> UCEvaluate : <<include>>
+UCQuest ..> UCXP : <<include>>
+UCRest ..> UCXP : <<include>>
+
+Learner --> UCLibrary
+Learner --> UCShare
+Learner --> UCClone
+Learner --> UCGroup
+Learner --> UCPair
+Learner --> UCQuest
+Learner --> UCDungeon
+Learner --> UCBOSS
+Learner --> UCRest
+Mentor --> UCMentor
+Mentor --> UCEvaluate
+Admin --> UCOrg
+
+note right of UCShare
+  Le clone est une nouvelle instance :
+  ses modifications ne changent pas
+  le parcours original.
+end note
+
+note bottom of UCXP
+  Récompenser la régularité et la qualité,
+  jamais le volume d'heures.
+  Aucune mécanique ne pousse à la surcharge.
+end note
+
+legend bottom right
+  <b>Lecture H3</b>
+  Toutes les données restent isolées
+  par utilisateur et par espace,
+  avec consentement explicite.
+endlegend
+
+@enduml

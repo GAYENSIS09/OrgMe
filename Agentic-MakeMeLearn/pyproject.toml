@@ -1,0 +1,77 @@
+[project]
+name = "agentic-make-me-learn"
+version = "0.1.0"
+description = "FastAPI and DeepAgents platform"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "deepagents>=0.7.32,<0.8",
+    "langchain",
+    "langchain-openai",
+    "langchain-google-genai>=4.5.3,<5",
+    "langgraph",
+    "langgraph-checkpoint-postgres",
+    "sqlalchemy[asyncio]",
+    "asyncpg",
+    "alembic",
+    "pydantic-settings",
+    "python-dotenv",
+    "celery[redis]",
+    "redis",
+    "psycopg[binary,pool]",
+    "python-multipart",
+    "httpx",
+    "pyjwt>=2.12,<3",
+    "pymupdf>=1.24,<3",
+    "python-docx>=1.1,<2",
+    "openpyxl>=3.1,<4",
+    "beautifulsoup4>=4.12,<5",
+    "pillow>=10,<12",
+    "python-dateutil>=2.9,<3",
+    "cryptography>=42,<47",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<9",
+    "pytest-asyncio>=1,<2",
+    "ruff",
+    "mypy",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.pylint.main]
+# The linter/IDE may start from a subdirectory; make the project root
+# importable so absolute `app.*` imports resolve during static analysis.
+init-hook = "import sys; from pathlib import Path; root = next((p for p in [Path.cwd(), *Path.cwd().parents] if (p / 'pyproject.toml').is_file()), Path.cwd()); sys.path.insert(0, str(root))"
+
+[tool.pylint."MESSAGES CONTROL"]
+# These rules describe deliberately chosen project shapes (small explicit
+# repositories, user-scoped service constructors, deterministic orchestration)
+# rather than actionable defects. Real errors and broad catches stay enabled.
+disable = [
+    "missing-module-docstring",
+    "missing-class-docstring",
+    "missing-function-docstring",
+    "too-few-public-methods",
+    "too-many-instance-attributes",
+    "too-many-arguments",
+    "too-many-positional-arguments",
+    "too-many-locals",
+    "too-many-statements",
+    "too-many-branches",
+    "too-many-return-statements",
+    "useless-parent-delegation",
+    "duplicate-code",
+]
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

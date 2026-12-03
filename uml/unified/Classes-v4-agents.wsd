@@ -1,0 +1,147 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Domaine : agents, décisions, mémoire, coût
+' Source : docs/architecture/orgme-v4-fdd.md
+' ============================================================
+
+title OrgMe v4 — Domaine H1/H2 : agents et explicabilité
+
+hide empty members
+skinparam classAttributeIconSize 0
+
+enum AgentRole {
+  PLANIFICATEUR
+  CHERCHEUR
+  COACH
+  GARDIEN
+}
+
+enum DecisionTrigger {
+  OBJECTIF_DECLARE
+  SEANCE_MANQUEE
+  CONFLIT_DETECTE
+  RESSOURCE_INVALIDE
+  DEMANDE_APPRENANT
+}
+
+enum MemoryScope {
+  SESSION
+  PROFIL
+  HISTORIQUE
+}
+
+class AgentPolicy {
+  id
+  version
+  contexteSysteme
+  outilsAutorises
+  limitesPerimetre
+}
+
+class AgentRun {
+  id
+  role
+  debut
+  fin
+  statut
+  tokenCount
+}
+
+class DecisionRecord {
+  id
+  runId
+  declencheur
+  raison
+  avant
+  apres
+  date
+}
+
+class AgentMemoryEntry {
+  id
+  apprenantId
+  portee
+  cle
+  valeur
+  modifieLe
+}
+
+class ToolCall {
+  outil
+  argumentsJSON
+  resultatJSON
+  autorisePar
+}
+
+class Citation {
+  url
+  source
+  auteur
+  dateConsultation
+  typeMedia
+}
+
+class ClarificationRequest {
+  question
+  motif
+  statut
+  poseeLe
+}
+
+class CostPolicy {
+  plan
+  quotaRecherches
+  budgetTokens
+  fenetre
+}
+
+class QuotaUsage {
+  apprenantId
+  rechercheProfonde
+  tokensConsommes
+  periode
+}
+
+AgentPolicy "1" -- "0..*" AgentRun : gouverne >
+AgentPolicy "1" -- "0..*" ToolCall : autorise >
+AgentRun ..> AgentRole : incarne >
+AgentRun "1" -- "0..*" DecisionRecord : produit >
+DecisionRecord ..> DecisionTrigger : tracé par >
+AgentRun "1" -- "0..*" ToolCall : exécute >
+ToolCall "1" -- "0..*" Citation : produit >
+AgentRun "1" -- "0..*" ClarificationRequest : demande >
+AgentRun "1" -- "0..*" AgentMemoryEntry : écrit >
+AgentMemoryEntry ..> MemoryScope : typée >
+CostPolicy "1" -- "0..*" QuotaUsage : applique >
+QuotaUsage "0..*" -- "0..*" AgentRun : limite >
+
+note bottom of ToolCall
+  Les agents manipulent des outils
+  structurés — lire, modifier, vérifier
+  un planning — pas du texte libre.
+end note
+
+note bottom of DecisionRecord
+  Toute modification du parcours
+  est datée, tracée et explicable.
+end note
+
+note right of AgentMemoryEntry
+  Visible, corrigeable et effaçable
+  par l'apprenant (H2).
+end note
+
+note left of Citation
+  Sources vérifiées et images
+  insérées seulement sur choix
+  explicite de l'apprenant.
+end note
+
+legend bottom right
+  <b>Lecture</b>
+  Les quatre rôles sont internes
+  à l'Orchestrateur, jamais acteurs.
+endlegend
+
+@enduml

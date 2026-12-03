@@ -1,0 +1,196 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Domaine : parcours, chapitres, créneaux, activités, notes
+' Source : docs/architecture/orgme-v4-fdd.md
+' ============================================================
+
+title OrgMe v4 — Domaine H1 : parcours, chapitres et créneaux
+
+hide empty members
+skinparam classAttributeIconSize 0
+
+enum SessionStatus {
+  PLANNED
+  DONE
+  MISSED
+  MOVED
+  CANCELLED
+}
+
+enum ConflictType {
+  OVERLAP
+  GAP
+  OUT_OF_BOUNDS
+  MISSING_DEPENDENCY
+}
+
+enum PathStatus {
+  BROUILLON
+  PLANIFIE
+  EN_COURS
+  ARCHIVE
+  ABANDONNE
+}
+
+enum ActivityStatus {
+  A_FAIRE
+  EN_COURS
+  TERMINE
+  ABANDONNE
+  REPORTE
+}
+
+enum ActivityType {
+  PROJET
+  REVISION
+  EXERCICE
+  SPORT
+}
+
+class LearningGoal {
+  id
+  texte
+  disponibilite
+  niveau
+}
+
+class Path {
+  id
+  schemaVersion
+  statut
+  semaine
+}
+
+class Course {
+  id
+  nom
+  categorie
+  couleur
+  dateDebut
+  dateFin
+}
+
+class Chapter {
+  id
+  nom
+  ordre
+  difficulte
+  dureeEstimee
+}
+
+class SubChapter {
+  id
+  nom
+  ordre
+}
+
+class TimeSlot {
+  debut
+  fin
+  semaine
+  statut
+}
+
+class Dependency {
+  prerequisite
+  suivant
+  type
+}
+
+class Conflict {
+  type
+  description
+  detecteLe
+}
+
+class ReplanProposal {
+  modeSurvie
+  statut
+  raison
+}
+
+abstract class Activity {
+  id
+  debut
+  fin
+  dureeEstimee
+  couleur
+  statut
+}
+
+class ProjectActivity {
+  courseId
+  chapitreId
+}
+
+class RevisionActivity {
+  technique
+}
+
+class ExerciseActivity {
+  difficulte
+  corrige
+}
+
+class SportActivity {
+  type
+  intensite
+}
+
+class CourseNote {
+  contenuMarkdown
+  chapitreId
+  modifieLe
+}
+
+LearningGoal "1" -- "1" Path : produit >
+Path "1" *-- "1..*" Course
+Course "1" *-- "1..*" Chapter
+Chapter "1" *-- "0..*" SubChapter
+Path "1" *-- "0..*" TimeSlot
+Chapter "1" -- "0..*" TimeSlot : occupe >
+Chapter "0..*" -- "0..*" Dependency : relie >
+Path "1" -- "0..*" Conflict : détecte >
+Conflict "1" -- "0..1" ReplanProposal : déclenche >
+ReplanProposal "1" -- "0..*" TimeSlot : repropose >
+TimeSlot ..> SessionStatus
+Conflict ..> ConflictType
+Path ..> PathStatus : typée >
+Activity ..> ActivityType : typée >
+Activity ..> ActivityStatus : typée >
+
+ProjectActivity --|> Activity
+RevisionActivity --|> Activity
+ExerciseActivity --|> Activity
+SportActivity --|> Activity
+TimeSlot "1" -- "0..*" Activity : contient >
+Activity "0..*" -- "0..1" SubChapter : rattachée à >
+
+Chapter "1" -- "0..*" CourseNote : documentée par >
+
+note bottom of Path
+  JSON canonique avec schemaVersion.
+  XML : format d'échange uniquement.
+  Cheminement universitaire et moderne :
+  cours, chapitres, sous-chapitres,
+  dépendances et créneaux écrits
+  dans le temps.
+  Ressources vérifiées : vue dédiée.
+end note
+
+note bottom of ReplanProposal
+  Aucune modification n'est appliquée
+  sans confirmation explicite.
+end note
+
+legend bottom right
+  <b>Agrégats</b>
+  Parcours · Chapitres · Créneaux · Activités · Notes.
+  Statuts : à faire, en cours, terminé,
+  abandonné, reporté. Repos et sport
+  comptent comme activités de soin.
+  *-- = composition.
+endlegend
+
+@enduml

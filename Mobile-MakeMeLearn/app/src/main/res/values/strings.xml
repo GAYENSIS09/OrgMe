@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">MakeMeLearn</string>
+    <string name="notification_channel_name">Messages MakeMeLearn</string>
+    <string name="notification_channel_description">Messages et confirmations de MakeMeLearn.</string>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_assistant">Assistant</string>
+    <string name="nav_planning">Planning</string>
+    <string name="nav_learning">Apprentissage</string>
+    <string name="nav_profile">Profil</string>
+    <string name="hero_badge">DeepAgents Studio</string>
+    <string name="hero_title">Votre copilote d\'apprentissage intelligent</string>
+    <string name="hero_subtitle">Planifiez, échangez avec vos agents et analysez vos cours.</string>
+    <string name="ask_assistant_cta">Demander à l\'assistant</string>
+    <string name="quick_actions">Actions rapides</string>
+    <string name="action_new_goal">Nouvel objectif</string>
+    <string name="action_gen_roadmap">Générer une roadmap</string>
+    <string name="action_upload_doc">Importer fichier</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="no_notifications">Aucune notification pour le moment.</string>
+    <string name="no_events">Aucune séance planifiée.</string>
+    <string name="no_goals">Aucun objectif actif. Créez-en un ou demandez à l\'assistant.</string>
+    <string name="no_resources">Aucune ressource importée.</string>
+    <string name="empty_chat_hint">Demandez a l\'agent d\'organiser votre semaine, de générer un parcours ou de résumer un document.</string>
+    <string name="send_message">Envoyer</string>
+    <string name="refresh">Actualiser</string>
+</resources>

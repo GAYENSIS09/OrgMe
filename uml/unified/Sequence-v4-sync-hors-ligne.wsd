@@ -1,0 +1,66 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Séquence C : continuité hors-ligne puis synchronisation
+' Source : docs/architecture/orgme-v4-fdd.md §5/§7
+' Aucun appel API pendant la session hors-ligne.
+' ============================================================
+
+title OrgMe v4 — Flux C : éditions hors-ligne et convergence
+
+actor "Apprenant" as Learner
+
+box "Client Android offline-first" #F2F2F2
+  participant "Application mobile" as Mobile
+  participant "Cache local chiffré" as Cache
+  participant "File d'éditions" as Queue
+end box
+
+participant "Core API (Django REST)" as Core
+database "Base relationnelle" as DB
+queue "Broker d'événements" as Broker
+participant "Notification Worker" as Notify
+
+== 1. Session hors-ligne ==
+
+Learner -> Mobile : déplacer un créneau, écrire une note
+Mobile -> Cache : lire / écrire (source d'affichage)
+Mobile -> Queue : enqueue {typeEntite, entiteId, payloadJSON, cléIdempotence}
+note over Mobile, Queue
+  Aucun appel API en hors-ligne.
+  La file conserve une clé d'idempotence.
+end note
+
+== 2. Reconnexion ==
+
+Mobile -> Mobile : détecter la reconnexion
+Queue -> Core : POST /core/v1/sync {edits[], clésIdempotence}
+activate Core
+Core -> DB : lire l'état serveur courant
+DB --> Core : état + version
+
+alt Pas de conflit
+  Core -> DB : appliquer les éditions (idempotent)
+  Core --> Mobile : 200 SYNCHRONISE
+else Conflit détecté
+  Core --> Mobile : 409 + resolutionProposee
+  Mobile --> Learner : surface le conflit, rien n'est écrasé
+  Learner -> Mobile : choisir la résolution
+  Mobile -> Core : POST résolution retenue
+  Core -> DB : appliquer le choix
+  Core --> Mobile : 200 SYNCHRONISE
+end
+deactivate Core
+
+== 3. Effets dérivés ==
+
+Core -> Broker : planning.slot.changed.v1
+Broker -> Notify : reprogrammer les rappels concernés
+Core --> Mobile : nouveau JSON canonique (schemaVersion)
+
+note over Core, DB
+  Le Core est source de vérité.
+  Le cache mobile est source d'affichage.
+end note
+
+@enduml

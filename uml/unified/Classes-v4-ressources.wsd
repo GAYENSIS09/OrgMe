@@ -1,0 +1,132 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Domaine : ressources vérifiées et science d'apprentissage
+' Source : docs/architecture/orgme-v4-fdd.md §6/§8
+' Les citations/images sont détaillées dans Classes-v4-agents.
+' ============================================================
+
+title OrgMe v4 — Ressources vérifiées, langues et principes
+
+hide empty members
+skinparam classAttributeIconSize 0
+
+enum ResourceType {
+  VIDEO
+  LIVRE
+  ARTICLE
+  DEPOT
+  IMAGE
+}
+
+enum SupportedLanguage {
+  FR
+  EN
+  WO
+}
+
+enum KnowledgeDomain {
+  TECHNIQUES_APPRENTISSAGE
+  METACOGNITION
+  PHILOSOPHIE_APPRENTISSAGE
+  ROADMAPS_TECHNIQUES
+  MANAGEMENT_TEMPS
+  CITATIONS_MOTIVATION
+}
+
+enum LearningPrinciple {
+  FEYNMAN
+  ACTIVE_RECALL
+  SPACED_REPETITION
+}
+
+enum MessageTone {
+  SCIENTIFIQUE
+  LITTERAIRE
+  INFORMATIQUE
+}
+
+class Resource {
+  url
+  source
+  type
+  langue
+  fiabilite
+  verifieLe
+}
+
+class ResourceCheck {
+  alive
+  httpStatus
+  verifieLe
+}
+
+class ResourceUsage {
+  ajouteLe
+  role
+}
+
+class ResourceHistory {
+  remplaceeLe
+  ancienneUrl
+  motif
+  approuvePar
+}
+
+class KnowledgeBase {
+  version
+  domaines
+  politiqueCitation
+}
+
+class CoachPlaybook {
+  id
+  etape
+  regle
+}
+
+class MotivationMessage {
+  id
+  ton
+  contexte
+  source
+}
+
+Resource ..> ResourceType : typée >
+Resource ..> SupportedLanguage : filtrée par >
+Resource "1" -- "0..*" ResourceCheck : vérifiée par >
+Resource "1" -- "0..*" ResourceUsage : utilisée par >
+Resource "1" -- "0..*" ResourceHistory : remplacée selon >
+KnowledgeBase ..> KnowledgeDomain : couvre >
+KnowledgeBase "1" -- "0..*" CoachPlaybook : définit >
+CoachPlaybook "0..*" -- "0..*" LearningPrinciple : applique >
+MotivationMessage ..> MessageTone : typé >
+MotivationMessage "0..*" -- "0..*" KnowledgeDomain : s'appuie sur >
+Resource "0..*" -- "0..*" LearningPrinciple : illustre >
+
+note bottom of Resource
+  Source, date et score de fiabilité
+  visibles. Le gardien vérifie aussi
+  citation, image et droit d'usage.
+  Cache : ne pas relancer la recherche.
+end note
+
+note right of ResourceHistory
+  Remplacement possible par
+  l'apprenant et tracé.
+end note
+
+note left of KnowledgeBase
+  Les principes sont des mécanismes :
+  quiz, cartes, exercices, tâches.
+  Le LLM ne se contente pas de les réciter.
+end note
+
+legend bottom right
+  <b>Langues</b>
+  FR et EN dès le noyau ;
+  WO visé à terme, ressources
+  filtrées par langue.
+endlegend
+
+@enduml

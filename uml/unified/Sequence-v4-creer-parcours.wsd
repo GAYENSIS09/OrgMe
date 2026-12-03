@@ -1,0 +1,80 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Séquence A : créer un parcours depuis un objectif
+' Source : docs/architecture/orgme-v4-fdd.md §7/§8
+' Contraintes : rôles internes à l'Orchestrateur ; le Core détecte
+' les séances manquées ; le Notification Worker seul planifie les rappels.
+' ============================================================
+
+title OrgMe v4 — Flux A : de l'objectif au parcours suivi
+
+actor "Apprenant" as Learner
+participant "Application Android" as Mobile
+participant "Core API (Django REST)" as Core
+database "Base relationnelle" as DB
+queue "Broker d'événements" as Broker
+
+box "Agent Orchestrator (rôles internes)" #EAF2FB
+  participant "Orchestrateur" as Orch
+  participant "Planificateur" as Planner
+  participant "Chercheur" as Researcher
+  participant "Gardien" as Guard
+end box
+
+participant "Fournisseur LLM" as LLM
+participant "Sources web" as Web
+participant "Notification Worker" as Notify
+participant "Push / vocal" as Push
+
+== 1. Déclaration de l'objectif ==
+
+Learner -> Mobile : « Je veux apprendre le deep learning,\\nen 12 semaines, 10 h/semaine »
+Mobile -> Core : POST /core/v1/paths {objectif, disponibilité}
+activate Core
+Core -> DB : persister LearningGoal + Path (schemaVersion)
+DB --> Core : pathId
+
+== 2. Construction asynchrone ==
+
+Core -> Broker : planning.path.created.v1 {pathId}
+Broker -> Orch : consommer (idempotent)
+activate Orch
+Orch -> Planner : structurer chapitres, sous-chapitres, créneaux
+Planner -> LLM : inférence (budget tracé)
+LLM --> Planner : structure proposée
+Planner --> Orch : structure + dépendances
+
+== 3. Ressources vérifiées ==
+
+Orch -> Researcher : trouver ressources par chapitre
+Researcher -> Web : recherche + vérification source/date
+Web --> Researcher : candidats + métadonnées
+Researcher -> Guard : valider fiabilité, citation, image, droit d'usage
+Guard --> Researcher : avis
+Researcher --> Orch : ressources acceptées
+
+== 4. Retour dans le Core ==
+
+Orch -> Core : PUT JSON canonique + DecisionRecord
+Core -> DB : écrire Path, TimeSlot, ResourceUsage, DecisionRecord
+Core -> Broker : orchestrator.decision.recorded.v1
+Core -> Broker : planning.slot.changed.v1
+Core --> Mobile : 201 + parcours
+deactivate Core
+Mobile --> Learner : affichage par semaine
+
+== 5. Rappels dérivés, jamais par le Core ==
+
+Broker -> Notify : consommer planning.slot.changed.v1
+activate Notify
+Notify -> Notify : appliquer heures calmes et fréquence
+Notify -> Push : programmer les rappels (vocal / texte)
+deactivate Notify
+
+note over Core, Broker
+  Le Core publie l'état du planning.
+  Il ne planifie aucun rappel.
+end note
+
+@enduml

@@ -1,0 +1,82 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Cas d'utilisation H1 (noyau)
+' Source : docs/architecture/orgme-v4-fdd.md
+' Règle : une seule idée, niveau objectif, pas de CRUD.
+' ============================================================
+
+title OrgMe v4 — Cas d'utilisation H1 : tenir le parcours
+
+left to right direction
+skinparam packageStyle rect
+
+actor "Apprenant" as Learner
+actor "Administrateur" as Admin
+
+rectangle "OrgMe — noyau" {
+
+  package "Comprendre et construire" {
+    usecase "Déclarer un objectif\net une disponibilité" as UCGoal
+    usecase "Obtenir un parcours\nstructuré" as UCPath
+    usecase "Corriger un créneau\nou une dépendance" as UCEdit
+    usecase "Détecter conflits\net incohérences" as UCConflict
+  }
+
+  package "Ressources et preuves" {
+    usecase "Obtenir des ressources\nvérifiées" as UCResource
+    usecase "Remplacer une ressource" as UCReplace
+    usecase "Valider un chapitre\npar une preuve" as UCMastery
+    usecase "Consulter la progression\n(cours, projet, chapitre,\ncatégorie, semaine)" as UCProgress
+    usecase "Rédiger une note\nMarkdown" as UCNote
+  }
+
+  package "Continuité" {
+    usecase "Replanifier après\nséances manquées" as UCReplan
+    usecase "Comprendre une\ndécision" as UCExplain
+    usecase "Configurer rappels\net heures calmes" as UCReminder
+    usecase "Travailler hors-ligne\npuis synchroniser" as UCOffline
+  }
+
+  package "Administration" {
+    usecase "Superviser les comptes\net l'audit" as UCAdmin
+  }
+}
+
+UCGoal ..> UCPath : <<include>>
+UCPath ..> UCResource : <<include>>
+UCPath ..> UCConflict : <<include>>
+UCConflict ..> UCExplain : <<include>>
+UCReplan ..> UCConflict : <<include>>
+UCReplan ..> UCExplain : <<include>>
+UCReplace ..> UCResource : <<extend>>
+UCMastery ..> UCProgress : <<extend>>
+
+Learner --> UCGoal
+Learner --> UCEdit
+Learner --> UCMastery
+Learner --> UCProgress
+Learner --> UCNote
+Learner --> UCReplan
+Learner --> UCReminder
+Learner --> UCOffline
+Admin --> UCAdmin
+
+note right of UCPath
+  JSON canonique avec schemaVersion.
+  Le XML n'intervient qu'à l'échange.
+end note
+
+note bottom of UCReplan
+  Replanification douce : alléger,
+  mode survie, confirmation explicite.
+end note
+
+legend bottom right
+  <b>Lecture H1</b>
+  Trait plein = acteur concerné.
+  &lt;&lt;include&gt;&gt; = toujours déclenché.
+  &lt;&lt;extend&gt;&gt; = parfois déclenché.
+endlegend
+
+@enduml

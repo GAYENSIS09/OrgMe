@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentic-make-me-learn-worker
+  labels:
+    app.kubernetes.io/name: agentic-make-me-learn
+    app.kubernetes.io/component: worker
+spec:
+  # Headless service for worker discovery/metrics; it is not an HTTP ingress.
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: agentic-make-me-learn
+    app.kubernetes.io/component: worker
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP

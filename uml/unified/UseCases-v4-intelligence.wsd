@@ -1,0 +1,81 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Cas d'utilisation H2 (intelligence)
+' Source : docs/architecture/orgme-v4-fdd.md
+' Les quatre rôles sont internes à l'Orchestrateur.
+' ============================================================
+
+title OrgMe v4 — Cas d'utilisation H2 : approfondir avec soin
+
+left to right direction
+skinparam packageStyle rect
+
+actor "Apprenant" as Learner
+
+rectangle "OrgMe — intelligence" {
+
+  package "Recherche assistée" {
+    usecase "Choisir une recherche\nlégère ou approfondie" as UCDepth
+    usecase "Explorer chapitres\net sous-chapitres" as UCExplore
+    usecase "Filtrer les ressources\npar langue" as UCFilter
+    usecase "Demander des précisions\nà l'agent" as UCClarify
+    usecase "Joindre une citation\nvérifiée" as UCCitation
+    usecase "Joindre une image\nvérifiée" as UCImage
+  }
+
+  package "Mémoire et bien-être" {
+    usecase "Voir, corriger ou effacer\nla mémoire de l'agent" as UCMemory
+    usecase "Donner ou retirer le\nconsentement bien-être" as UCConsent
+    usecase "Recevoir un accompagnement\nbien-être centré apprentissage" as UCWellbeing
+  }
+
+  package "Continuité et coût" {
+    usecase "Importer / exporter un\ncalendrier externe" as UCCalendar
+    usecase "Consulter le coût\nd'une recherche" as UCCost
+    usecase "Refuser poliment\nle hors-périmètre" as UCOutScope
+  }
+}
+
+UCExplore ..> UCFilter : <<include>>
+UCExplore ..> UCCitation : <<include>>
+UCExplore ..> UCImage : <<include>>
+UCDepth ..> UCExplore : <<extend>>
+UCClarify ..> UCDepth : <<extend>>
+UCWellbeing ..> UCConsent : <<include>>
+UCCalendar ..> UCDepth : <<extend>>
+
+Learner --> UCDepth
+Learner --> UCFilter
+Learner --> UCClarify
+Learner --> UCMemory
+Learner --> UCConsent
+Learner --> UCCalendar
+Learner --> UCCost
+
+note right of UCExplore
+  Le gardien vérifie source, date,
+  fiabilité, citation et droit d'usage.
+  Aucune image n'est insérée sans
+  choix explicite de l'apprenant.
+end note
+
+note bottom of UCConsent
+  Sommeil, fatigue, humeur :
+  jamais lus sans consentement actif.
+end note
+
+note left of UCCost
+  Quotas et budget par plan :
+  les requêtes légères restent
+  moins coûteuses que la recherche.
+end note
+
+legend bottom right
+  <b>Lecture H2</b>
+  Les rôles planificateur, chercheur,
+  coach et gardien sont des composants
+  internes, pas des acteurs.
+endlegend
+
+@enduml

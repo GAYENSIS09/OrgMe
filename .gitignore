@@ -1,0 +1,43 @@
+# --- Python / Django ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+db.sqlite3
+media/
+staticfiles/
+*.log
+
+# Variables d'environnement (garder .env.example versionné)
+.env
+.env.*
+!.env.example
+
+# --- Android / Gradle / Kotlin ---
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+.externalNativeBuild/
+.cxx/
+captures/
+.idea/
+*.iml
+
+# --- Node / Mermaid (pour les rendus futurs) ---
+node_modules/
+dist/
+
+# --- Artefacts générés localement ---
+graphify-out/
+uml/render/*.png
+
+# --- Système / éditeur ---
+.DS_Store
+Thumbs.db
+desktop.ini

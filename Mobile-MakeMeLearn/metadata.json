@@ -1,0 +1,6 @@
+{
+  "name": "MakeMeLearn",
+  "description": "Application Android responsive d'apprentissage intelligent et de productivite connectee a la plateforme FastAPI + DeepAgents Agentic-MakeMeLearn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

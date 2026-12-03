@@ -1,0 +1,154 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Domaine H3 : social et gamification
+' Source : docs/architecture/orgme-v4-fdd.md
+' ============================================================
+
+title OrgMe v4 — Domaine H3 : social et gamification
+
+hide empty members
+skinparam classAttributeIconSize 0
+
+enum RewardReason {
+  REGULARITE
+  QUALITE
+  REPOS
+  PROJET_EVALUE
+}
+
+class PublicPathLibrary {
+  id
+  visibilite
+  categorie
+  nombreParcours
+}
+
+class SharedPath {
+  pathId
+  visibilite
+  notes
+  nombreAvis
+}
+
+class PathReview {
+  sharedPathId
+  evaluateurId
+  note
+  commentaire
+}
+
+class StudyGroup {
+  id
+  nom
+  sharedPathId
+  membres
+}
+
+class AccountabilityPair {
+  apprenantA
+  apprenantB
+  consenti
+}
+
+class MentorRelationship {
+  mentorId
+  apprenantId
+  consenti
+}
+
+class OrganizationSpace {
+  id
+  nom
+  proprietaireId
+  membres
+}
+
+class GamificationProfile {
+  apprenantId
+  xp
+  rang
+  serieJours
+}
+
+class Quest {
+  id
+  titre
+  charge
+  echeance
+}
+
+class RewardEvent {
+  id
+  apprenantId
+  motif
+  valeur
+  date
+}
+
+class RestDayCredit {
+  apprenantId
+  date
+  raison
+}
+
+class DungeonChallenge {
+  id
+  projetId
+  difficulte
+  duree
+}
+
+class BossExam {
+  id
+  coursId
+  date
+  objectif
+}
+
+PublicPathLibrary "1" -- "0..*" SharedPath : publie >
+SharedPath "1" -- "0..*" PathReview : reçoit >
+StudyGroup "1" -- "0..1" SharedPath : synchronise >
+StudyGroup "1" -- "0..*" AccountabilityPair : encourage >
+AccountabilityPair "2" -- "0..*" MentorRelationship : peut côtoyer >
+OrganizationSpace "1" -- "0..*" StudyGroup : héberge >
+GamificationProfile "1" -- "0..*" RewardEvent : accumule >
+Quest "1" -- "0..*" RewardEvent : déclenche >
+Quest "0..*" -- "0..*" DungeonChallenge : propose >
+DungeonChallenge "0..*" -- "0..1" BossExam : prépare >
+BossExam "0..*" -- "0..*" RewardEvent : récompense >
+RestDayCredit "1" -- "0..1" RewardEvent : compte comme >
+RewardEvent ..> RewardReason : typé >
+
+note bottom of SharedPath
+  Bibliothèque publique : parcours
+  partageables et clonables avec
+  notes et avis. Cloner crée une
+  nouvelle instance : les modifications
+  du clone ne changent pas l'original.
+end note
+
+note right of DungeonChallenge
+  Donjons = projets, boss = examens.
+  Récompenser la régularité et la
+  qualité, jamais le volume d'heures.
+end note
+
+note bottom of GamificationProfile
+  XP et rangs récompensent la régularité
+  et la qualité, jamais le volume
+  d'heures. Le repos est valorisé.
+end note
+
+note right of MentorRelationship
+  Accès aux progrès uniquement
+  avec consentement explicite.
+end note
+
+legend bottom right
+  <b>Lecture H3</b>
+  Isolation par utilisateur
+  et par espace organisation.
+endlegend
+
+@enduml

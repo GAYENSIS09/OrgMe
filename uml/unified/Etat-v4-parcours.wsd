@@ -1,0 +1,53 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Cycle de vie du parcours et des propositions
+' Source : docs/architecture/orgme-v4-fdd.md §5/§7
+' Une vue = un état, pas un découpage technique.
+' ============================================================
+
+title OrgMe v4 — Cycle de vie d'un parcours et d'une proposition
+
+[*] --> Brouillon : objectif déclaré
+
+state Brouillon {
+  Brouillon : LearningGoal renseigné
+  Brouillon : aucune ressource vérifiée
+}
+
+Brouillon --> Planifie : structure + ressources vérifiées
+Planifie --> EnCours : première séance commencée
+
+state EnCours {
+  EnCours : TimeSlot PLANNED / DONE / MISSED
+  EnCours : preuves de maîtrise collectées
+}
+
+EnCours --> EnCours : chapitre validé par une preuve
+EnCours --> Proposition : séances manquées détectées
+
+state Proposition {
+  Proposition : ReplanProposal PROPOSEE
+  Proposition : DecisionRecord tracé
+}
+
+Proposition --> EnCours : refus explicite, parcours inchangé
+Proposition --> Planifie : confirmation explicite, créneaux allégés
+Planifie --> EnCours : reprise du suivi
+
+EnCours --> Archive : objectif atteint ou abandonné
+Archive --> [*]
+
+note right of Proposition
+  Aucune transition n'est automatique :
+  la confirmation de l'apprenant
+  est obligatoire avant application.
+end note
+
+note left of EnCours
+  La case « terminé » est un signal
+  faible : la maîtrise reste prouvée
+  par quiz, carte, exercice ou projet.
+end note
+
+@enduml

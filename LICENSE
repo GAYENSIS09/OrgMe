@@ -1,0 +1,9 @@
+# Licence — Propriétaire / Tous droits réservés
+
+Copyright (c) 2026 OrgMe. Tous droits réservés.
+
+Ce dépôt, son contenu original, sa documentation, ses diagrammes, ses scripts et ses artefacts d'architecture ne peuvent être copiés, modifiés, publiés, distribués, sous-licenciés ni utilisés pour créer des œuvres dérivées sans autorisation écrite préalable du détenteur des droits.
+
+## Composants tiers vendoriés
+
+Les composants présents dans `vendor/opencode/` restent la propriété de leurs auteurs respectifs et sont distribués selon leurs licences d'origine. Toute redistribution de ce dépôt doit conserver leurs fichiers `LICENSE`/`LICENSE.txt` et notices applicables, et faire l'objet d'une revue de compatibilité avant diffusion.

@@ -1,0 +1,117 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Domaine : maîtrise, progression, bien-être
+' Source : docs/architecture/orgme-v4-fdd.md
+' ============================================================
+
+title OrgMe v4 — Domaine H1/H2 : preuve et bien-être
+
+hide empty members
+skinparam classAttributeIconSize 0
+
+enum MasteryKind {
+  QUIZ
+  FLASHCARD
+  EXERCICE
+  PROJET
+}
+
+enum ProgressAxis {
+  COURS
+  PROJET
+  CHAPITRE
+  CATEGORIE
+  SEMAINE
+}
+
+abstract class MasteryEvidence {
+  id
+  chapitreId
+  type
+  score
+  date
+  dateReference
+}
+
+class QuizResult {
+  nombreQuestions
+  bonnesReponses
+}
+
+class FlashcardReview {
+  carteId
+  intervalleJours
+  prochaineRevision
+  note
+}
+
+class ExerciseResult {
+  exerciceId
+  difficulte
+  corrige
+}
+
+class ProjectEvaluation {
+  projetId
+  evaluateurId
+  rubrique
+  commentaire
+}
+
+class CompletionMarker {
+  chapitreId
+  date
+  source
+}
+
+class ProgressSnapshot {
+  apprenantId
+  axe
+  cleAxe
+  valeur
+  dateReference
+}
+
+class Consent {
+  apprenantId
+  bienEtreActif
+  accordeLe
+  retireLe
+}
+
+class WellbeingSignal {
+  apprenantId
+  type
+  valeur
+  enregistreLe
+}
+
+QuizResult --|> MasteryEvidence
+FlashcardReview --|> MasteryEvidence
+ExerciseResult --|> MasteryEvidence
+ProjectEvaluation --|> MasteryEvidence
+MasteryEvidence ..> MasteryKind
+ProgressSnapshot ..> ProgressAxis
+ProgressSnapshot "0..*" -- "0..*" MasteryEvidence : calcule depuis >
+CompletionMarker ..> MasteryEvidence : signal faible, distinct de
+Consent "1" -- "0..*" WellbeingSignal : autorise >
+WellbeingSignal "0..*" -- "0..1" ProgressSnapshot : contexte optionnel >
+
+note bottom of MasteryEvidence
+  La progression vient de la preuve,
+  pas de la case « terminé ».
+end note
+
+note right of Consent
+  Sans consentement actif,
+  aucun WellbeingSignal n'est lu.
+end note
+
+legend bottom right
+  <b>Lecture</b>
+  Cinq axes conservés : cours, projet,
+  chapitre, catégorie, semaine.
+endlegend
+
+@enduml

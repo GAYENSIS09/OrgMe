@@ -1,0 +1,102 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Conteneurs et interfaces
+' Source : docs/architecture/orgme-v4-fdd.md
+' Trait plein = H1/H2. Trait pointillé = H3.
+' ============================================================
+
+title OrgMe v4 — Conteneurs et interfaces (vision unifiée)
+
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+
+actor "Apprenant" as Learner
+actor "Administrateur" as Admin
+actor "Mentor" as Mentor
+
+package "Client Android offline-first" {
+  component "Application mobile" as Mobile
+  component "Widget écran d'accueil\nconsulte le parcours" as Widget
+}
+
+package "Core API — Django REST" {
+  component "Core métier\nparcours · maîtrise · identité\nconsentement · décisions · audit" as Core
+}
+
+package "Agent Orchestrator" {
+  component "Orchestrateur\nplanificateur · chercheur\ncoach · gardien" as Orch
+  component "Cache de ressources\nvérifiées" as ResCache
+}
+
+package "Notification Worker" {
+  component "Ordonnanceur de rappels" as Notify
+}
+
+package "Horizon 3" #EEEEEE {
+  component "Service Social\npartage · groupes · mentorat" as Social
+  component "Service Gamification\nrégularité · qualité" as Game
+}
+
+package "Infrastructure" {
+  database "Base relationnelle\nPostgreSQL" as DB
+  queue "Broker d'événements" as Broker
+}
+
+package "Systèmes externes" {
+  component "Fournisseur LLM" as LLM
+  component "Sources web" as Web
+  component "Push / vocal" as Push
+  component "Calendriers externes" as Calendar
+}
+
+Learner --> Mobile : décrit et consulte
+Learner --> Widget : lit le prochain créneau
+Widget --> Mobile : données du cache local
+Admin --> Core : administre et audite
+Mentor -[dashed]-> Social : suit avec consentement
+
+Mobile --> Core : JSON/HTTPS, clé d'idempotence
+Core --> DB : SQL/TLS
+Core --> Broker : publie planning.* et mastery.*
+Broker --> Orch : consomme planning.*
+Broker --> Notify : consomme planning.slot.changed.v1
+Orch --> LLM : HTTPS, budget tracé
+Orch --> Web : vérifie source, date, citation, image
+Orch --> ResCache : met en cache
+Orch --> Core : PUT JSON canonique et décision
+Orch --> Broker : publie orchestrator.*
+Notify --> Push : HTTPS, heures calmes
+Core -[dashed]-> Social : événements sociaux H3
+Social --> Core : clone isolé et consentement
+Game -[dashed]-> Broker : gamification.reward.granted.v1
+Core -[dashed]-> Calendar : import/export H2
+
+note right of Orch
+  Quatre rôles internes,
+  jamais acteurs externes.
+  Le Core détecte les séances manquées.
+end note
+
+note bottom of Broker
+  Files de tâches (type Celery) :
+  constructions longues en arrière-plan,
+  retour de progression vers le mobile,
+  consommateurs idempotents.
+end note
+
+note bottom of Notify
+  Seul propriétaire de la
+  planification des rappels.
+  Les messages légers de motivation
+  viennent de règles, pas d'un gros LLM.
+end note
+
+legend bottom
+  <b>Lecture</b>
+  Trait plein = H1/H2.
+  Trait pointillé = H3 ou import/export hors source de vérité.
+  Toutes les relations portent une intention.
+endlegend
+
+@enduml

@@ -1,0 +1,31 @@
+groups:
+  - name: make-me-learn
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API Agentic-MakeMeLearn indisponible"
+          description: "La cible Prometheus de l'API est down depuis plus de 2 minutes."
+
+      - alert: ApiHighErrorRate
+        expr: >-
+          sum(rate(http_requests_total{job="api",status=~"5.."}[5m]))
+          / clamp_min(sum(rate(http_requests_total{job="api"}[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Taux d'erreurs 5xx élevé sur l'API"
+          description: "Plus de 5% des requêtes sur 5 minutes sont des erreurs serveur."
+
+      - alert: ModelProviderFailures
+        expr: sum(rate(model_route_failure_total[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Échecs répétés des fournisseurs de modèles"
+          description: "Le routeur enregistre plus de 0,5 échec/s sur 5 minutes."

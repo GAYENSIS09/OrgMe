@@ -1,0 +1,205 @@
+@startuml
+!pragma charset UTF-8
+' ============================================================
+' OrgMe v4 — Domaine : identité, réglages, hors-ligne, rappels
+' Source : docs/architecture/orgme-v4-fdd.md
+' ============================================================
+
+title OrgMe v4 — Domaine H1/H2 : continuité et rappels
+
+hide empty members
+skinparam classAttributeIconSize 0
+
+enum SyncStatus {
+  EN_ATTENTE
+  SYNCHRONISE
+  CONFLIT
+}
+
+enum ReminderChannel {
+  VOCAL
+  TEXTE
+}
+
+enum ReminderFrequency {
+  FAIBLE
+  MOYENNE
+  HAUTE
+  AUTO
+}
+
+enum AdminPermission {
+  CREER_COMPTE
+  BLOQUER
+  SUPPRIMER
+  GERER_ROLES
+  VOIR_AUDIT
+}
+
+class User {
+  id
+  email
+  nomAffiche
+  actif
+}
+
+class LearnerProfile {
+  utilisateurId
+  disponibilite
+  fuseau
+  niveau
+}
+
+class Administrator {
+  utilisateurId
+  permissions
+}
+
+class UserSettings {
+  utilisateurId
+  langue
+  formatDate
+  theme
+  taillePolice
+  contraste
+  lecteurEcran
+  couleursActivite
+}
+
+class GraphPreferences {
+  apprenantId
+  axeParDefaut
+  periode
+  format
+}
+
+class Task {
+  id
+  apprenantId
+  titre
+  echeance
+  statut
+  lieASlot
+}
+
+class SelfCareTask {
+  tacheId
+  type
+  duree
+  consentement
+}
+
+class OfflineEdit {
+  id
+  typeEntite
+  entiteId
+  payloadJSON
+  cleIdempotence
+  statut
+}
+
+class SyncSession {
+  id
+  utilisateurId
+  debut
+  fin
+  editsEnConflit
+}
+
+class SyncConflict {
+  id
+  editId
+  raison
+  resolutionProposee
+}
+
+class NotificationRule {
+  id
+  apprenantId
+  active
+  frequence
+  heuresCalmesDebut
+  heuresCalmesFin
+  baseeSurCreneau
+  observeChangementHeure
+  overrideManuel
+}
+
+class Notification {
+  id
+  ruleId
+  canal
+  prevuLe
+  envoyeLe
+  différé
+  message
+}
+
+class CalendarEvent {
+  id
+  apprenantId
+  externalId
+  debut
+  fin
+  slotAssocie
+}
+
+class AuditEntry {
+  id
+  acteurId
+  action
+  cible
+  date
+  contexteJSON
+}
+
+User "1" -- "0..1" LearnerProfile : est >
+User "1" -- "0..1" Administrator : devient >
+User "1" -- "1" UserSettings : configure >
+User "1" -- "0..1" GraphPreferences : préfère >
+User "1" -- "0..*" Task : organise >
+Task "1" -- "0..*" SelfCareTask : prend soin via >
+User "1" -- "0..*" OfflineEdit : crée >
+OfflineEdit "0..*" -- "0..1" SyncSession : fusionne dans >
+SyncSession "1" -- "0..*" SyncConflict : surface >
+OfflineEdit ..> SyncStatus : typée >
+User "1" -- "0..*" NotificationRule : configure >
+NotificationRule ..> ReminderFrequency : typée >
+NotificationRule "1" -- "0..*" Notification : génère >
+NotificationRule "0..*" -- "0..*" Task : rappelle >
+Notification ..> ReminderChannel : typée >
+Administrator "1" -- "0..*" AuditEntry : consulte >
+Administrator ..> AdminPermission : détient >
+User "1" -- "0..*" CalendarEvent : importe / exporte >
+
+note bottom of OfflineEdit
+  File locale avec clé d'idempotence.
+  Aucun appel API en hors-ligne ;
+  les conflits sont surfacés, jamais écrasés.
+end note
+
+note right of NotificationRule
+  Seul le Notification Worker
+  planifie et dispatche les rappels.
+  Mode AUTO calculé depuis les
+  créneaux ; heures calmes et
+  changements d'heure respectés.
+end note
+
+note bottom of AuditEntry
+  Journal des activités et des
+  décisions administratives.
+end note
+
+note left of CalendarEvent
+  Import/export H2 (Google, Apple) :
+  jamais source de vérité.
+end note
+
+legend bottom right
+  <b>Lecture</b>
+  Cache mobile = source d'affichage.
+  Core = source de vérité.
+endlegend
+
+@enduml
