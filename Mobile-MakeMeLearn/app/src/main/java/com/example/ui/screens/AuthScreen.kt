@@ -126,28 +126,28 @@ fun AuthScreen(
                         )
                         Spacer(Modifier.height(10.dp))
                     }
-                    when {
-                        authConfig == null -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Accent
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Préparation de votre espace…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Muted
-                                )
-                            }
+                    if (authConfig == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Accent
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Connexion au serveur…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted
+                            )
                         }
-
-                        authConfig.enabled && authConfig.authorizationEndpoint != null -> {
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    when {
+                        authConfig != null && authConfig.enabled && authConfig.authorizationEndpoint != null -> {
                             Text(
                                 "Accédez à votre espace MakeMeLearn en toute sécurité.",
                                 style = MaterialTheme.typography.bodyMedium,

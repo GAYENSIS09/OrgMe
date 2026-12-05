@@ -61,11 +61,19 @@ class MakeMeLearnRepository(private val client: DynamicServerClient) {
 
     private val api get() = client.getService()
 
-    private suspend fun <T> safeCall(block: suspend () -> T): Result<T> {
+    private suspend fun <T> safeCall(
+        unauthorizedMessage: String? = null,
+        block: suspend () -> T
+    ): Result<T> {
         return try {
             Result.success(block())
         } catch (e: HttpException) {
-            Result.failure(Exception(friendlyHttpMessage(e)))
+            val message = if (e.code() == 401 && unauthorizedMessage != null) {
+                unauthorizedMessage
+            } else {
+                friendlyHttpMessage(e)
+            }
+            Result.failure(Exception(message))
         } catch (e: IOException) {
             Result.failure(Exception("Impossible de joindre MakeMeLearn. Vérifiez votre connexion, puis réessayez."))
         } catch (e: Exception) {
@@ -166,7 +174,9 @@ class MakeMeLearnRepository(private val client: DynamicServerClient) {
     // ==================== AUTH ====================
     suspend fun getAuthConfig(): Result<AuthConfigResponse> = safeCall { api.getAuthConfig() }
     suspend fun devLogin(email: String, fullName: String): Result<TokenResponse> =
-        safeCall { api.devLogin(DevLoginRequest(email = email.trim(), fullName = fullName.trim().ifBlank { null })) }
+        safeCall(unauthorizedMessage = "La connexion par e-mail n'est pas activée sur ce serveur.") {
+            api.devLogin(DevLoginRequest(email = email.trim(), fullName = fullName.trim().ifBlank { null }))
+        }
     suspend fun exchangeOidcCode(request: OidcExchangeRequest): Result<TokenResponse> =
         safeCall { api.exchangeOidcCode(request) }
     suspend fun getAuthUser(): Result<UserRead> = safeCall { api.getAuthUser() }

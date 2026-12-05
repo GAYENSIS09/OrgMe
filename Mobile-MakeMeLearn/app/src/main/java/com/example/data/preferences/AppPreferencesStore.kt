@@ -37,7 +37,6 @@ data class ServerConfig(
 class AppPreferencesStore(private val context: Context) {
 
     private object Keys {
-        val BASE_URL = stringPreferencesKey("base_url")
         val AUTH_TOKEN = stringPreferencesKey("auth_token")
         val USER_ID = stringPreferencesKey("user_id")
         val USER_EMAIL = stringPreferencesKey("user_email")
@@ -51,7 +50,7 @@ class AppPreferencesStore(private val context: Context) {
 
     val configFlow: Flow<ServerConfig> = context.dataStore.data.map { prefs ->
         ServerConfig(
-            baseUrl = prefs[Keys.BASE_URL] ?: DynamicServerClient.DEFAULT_BASE_URL,
+            baseUrl = DynamicServerClient.DEFAULT_BASE_URL,
             authToken = prefs[Keys.AUTH_TOKEN] ?: "",
             userId = prefs[Keys.USER_ID] ?: "",
             userEmail = prefs[Keys.USER_EMAIL] ?: "",

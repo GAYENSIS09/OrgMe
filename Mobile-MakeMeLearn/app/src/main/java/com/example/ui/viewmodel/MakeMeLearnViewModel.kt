@@ -71,7 +71,6 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
     private var resumeRunsJob: Job? = null
     private var offlineNotificationJob: Job? = null
     private var offlineNotificationScheduled = false
-
     init {
         var initialSessionChecked = false
         viewModelScope.launch {
@@ -143,6 +142,7 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
             }
             return null
         }
+        _uiState.update { it.copy(authConfig = config, authError = null) }
         val verifier = randomUrlSafe(32)
         val state = randomUrlSafe(24)
         val nonce = randomUrlSafe(16)

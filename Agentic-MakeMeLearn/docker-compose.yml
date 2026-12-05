@@ -40,6 +40,7 @@ services:
       APP_ENV: ${APP_ENV:-production}
       DEBUG: ${DEBUG:-false}
       DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
+      CHECKPOINT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
@@ -58,6 +59,7 @@ services:
       APP_ENV: ${APP_ENV:-production}
       DEBUG: ${DEBUG:-false}
       DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
+      CHECKPOINT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
       REDIS_URL: redis://redis:6379/0
       STORAGE_LOCAL_ROOT: /app/storage/uploads
     depends_on:
@@ -90,6 +92,7 @@ services:
       APP_ENV: ${APP_ENV:-production}
       DEBUG: ${DEBUG:-false}
       DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
+      CHECKPOINT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
       REDIS_URL: redis://redis:6379/0
       STORAGE_LOCAL_ROOT: /app/storage/uploads
     depends_on:
@@ -112,12 +115,25 @@ services:
       APP_ENV: ${APP_ENV:-production}
       DEBUG: ${DEBUG:-false}
       DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
+      CHECKPOINT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/agentic_db
       REDIS_URL: redis://redis:6379/0
       STORAGE_LOCAL_ROOT: /app/storage/uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    command: ["http", "api:8000", "--url=${NGROK_URL}", "--log", "stdout"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-${NGROK_AUTHOKEN}}
+    ports:
+      - "127.0.0.1:${NGROK_DASHBOARD_PORT:-4040}:4040"
+    depends_on:
+      api:
         condition: service_healthy
     restart: unless-stopped
 

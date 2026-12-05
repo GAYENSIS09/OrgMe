@@ -248,7 +248,7 @@ class DynamicServerClient {
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:8000/"
+        const val DEFAULT_BASE_URL = "https://aloof-scallop-drainage.ngrok-free.dev/"
 
         private const val MAX_SSE_RECONNECT_ATTEMPTS = 4
         private val SSE_RECONNECT_DELAYS_MS = longArrayOf(750L, 1_500L, 3_000L)

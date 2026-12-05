@@ -1,4 +1,4 @@
-# --- Python / Django ---
+# --- Python / FastAPI ---
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -36,6 +36,11 @@ dist/
 # --- Artefacts générés localement ---
 graphify-out/
 uml/render/*.png
+
+# --- Documentation personnelle / notes locales ---
+# Les guides de référence et les notes de travail restent hors du dépôt.
+docs/
+note.md
 
 # --- Système / éditeur ---
 .DS_Store
