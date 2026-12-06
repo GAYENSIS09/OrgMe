@@ -94,6 +94,38 @@ Le planificateur décide quand placer chaque activité. Quelques règles qu'il a
 
 Cinq écrans principaux : accueil, assistant, planning, apprentissage, profil, plus l'écran de connexion. Sous le capot : Compose pour l'UI, un ViewModel unique avec un `StateFlow`, Retrofit/Moshi/OkHttp pour l'API, et `DataStore` pour la session et les préférences.
 
+Quelques captures de l'application :
+
+### Assistant : l'atelier DeepAgents
+
+<img src="uml/render/WhatsApp%20Image%202026-12-06%20at%2013.25.24.jpeg" alt="Assistant DeepAgents" width="300" />
+
+La demande (« planifier ma journée ») est routée vers les sous-agents `general`, `document.analyst` et `learning_...`. La réponse construit un parcours et pose les prochaines séances sur les concepts qui méritent le plus d'attention.
+
+### Planning : l'emploi du temps
+
+<img src="uml/render/WhatsApp%20Image%202026-12-06%20at%2013.26.31.jpeg" alt="Planning de la journée" width="300" />
+
+La journée du 6 décembre avec les séances fixes et flexibles (88 % fixe, 13 % flexible), les onglets Révisions et Sync & ICS : analyse de la cascade traditionnelle, sport, journal de stage Senelec.
+
+### Apprentissage : le détail d'une activité
+
+<img src="uml/render/WhatsApp%20Image%202026-12-06%20at%2013.27.12.jpeg" alt="Détail d'une activité" width="300" />
+
+Une séance du parcours : créneau, objectifs, statut « Planifié » et ressources recommandées, chacune avec la raison de sa sélection et son lien.
+
+### Apprentissage : la bibliothèque du parcours
+
+<img src="uml/render/WhatsApp%20Image%202026-12-06%20at%2013.28.21.jpeg" alt="Bibliothèque du parcours" width="300" />
+
+L'activité à faire sur la synthèse vocale S2S, sa durée, et les ressources du parcours avec l'explication de leur pertinence.
+
+### Assistant : les runs et la bascule de fournisseur
+
+<img src="uml/render/WhatsApp%20Image%202026-12-06%20at%2013.29.33.jpeg" alt="Runs de l'assistant" width="300" />
+
+Une exécution en cours : Groq renvoie une erreur de quota (`rate_limit`), le système bascule vers `gemini/gemini-3.6-flash`, puis la réponse reprend sur ce fournisseur.
+
 La connexion se fait par OIDC (Authorization Code + PKCE, retour par deep link). En développement, un login par e-mail est disponible si `APP_ENV=development` et `OIDC_DEV_LOGIN=true`. À ne pas laisser actif derrière un tunnel public.
 
 Pour compiler :
