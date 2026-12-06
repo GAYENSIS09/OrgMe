@@ -117,6 +117,15 @@ class ConversationService:
         await self.session.commit()
         return self._message_read(message)
 
+    async def delete(self, thread_id: str) -> None:
+        """Delete a conversation; its messages cascade and runs keep history."""
+
+        conversation = await self.conversations.get_by_thread(thread_id)
+        if conversation is None:
+            raise NotFoundError("Conversation not found")
+        await self.conversations.delete(conversation)
+        await self.session.commit()
+
     async def messages(self, thread_id: str) -> list[MessageRead]:
         """Return the ordered messages of a conversation."""
 

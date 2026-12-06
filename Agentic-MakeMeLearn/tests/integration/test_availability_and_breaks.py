@@ -115,3 +115,66 @@ async def test_weekly_goal_caps_scheduled_minutes(session, user, fake_model):
     assert result.weekly_planned_minutes == 120
     assert result.events_created == 2
     assert len(result.omitted_activities) == 4
+
+
+async def test_two_roadmaps_never_overlap(session, user, fake_model):
+    first = await _roadmap(session, user, fake_model, count=2, minutes=60)
+    second = await _roadmap(session, user, fake_model, count=2, minutes=60)
+    service = SchedulingService(session, user.id)
+    await service.schedule(
+        ScheduleRequest(roadmap_id=first, start_date=_START, days=2)
+    )
+    await service.schedule(
+        ScheduleRequest(roadmap_id=second, start_date=_START, days=2)
+    )
+
+    events = (
+        await session.scalars(
+            select(CalendarEvent)
+            .where(CalendarEvent.user_id == user.id)
+            .where(CalendarEvent.kind == EventKind.FLEXIBLE)
+        )
+    ).all()
+    ordered = sorted(events, key=lambda event: event.start_at)
+    assert len(ordered) == 4
+    for previous, current in zip(ordered, ordered[1:]):
+        assert current.start_at >= previous.end_at
+
+
+async def test_activities_are_spread_over_the_requested_horizon(
+    session, user, fake_model
+):
+    roadmap_id = await _roadmap(session, user, fake_model, count=4, minutes=60)
+    result = await SchedulingService(session, user.id).schedule(
+        ScheduleRequest(roadmap_id=roadmap_id, start_date=_START, days=8)
+    )
+
+    events = (
+        await session.scalars(
+            select(CalendarEvent)
+            .where(CalendarEvent.user_id == user.id)
+            .where(CalendarEvent.kind == EventKind.FLEXIBLE)
+        )
+    ).all()
+    dates = sorted({event.start_at.date() for event in events})
+    assert result.events_created == 4
+    assert len(dates) == 4
+    # Four activities over eight days must cover most of the horizon.
+    assert (dates[-1] - dates[0]).days >= 5
+
+
+async def test_sessions_are_spread_across_days(session, user, fake_model):
+    roadmap_id = await _roadmap(session, user, fake_model, count=4, minutes=60)
+    result = await SchedulingService(session, user.id).schedule(
+        ScheduleRequest(roadmap_id=roadmap_id, start_date=_START, days=4)
+    )
+
+    events = (
+        await session.scalars(
+            select(CalendarEvent)
+            .where(CalendarEvent.user_id == user.id)
+            .where(CalendarEvent.kind == EventKind.FLEXIBLE)
+        )
+    ).all()
+    assert result.events_created == 4
+    assert len({event.start_at.date() for event in events}) == 4

@@ -123,6 +123,9 @@ interface MakeMeLearnApiService {
         @Body body: GoalUpdate
     ): GoalRead
 
+    @DELETE("api/v1/goals/{goal_id}")
+    suspend fun deleteGoal(@Path("goal_id") goalId: String)
+
     // ==================== FILES & DOCUMENTS ====================
     @Multipart
     @POST("api/v1/files/upload")
@@ -155,6 +158,9 @@ interface MakeMeLearnApiService {
         @Path("roadmap_id") roadmapId: String,
         @Body body: ScheduleBody
     ): ScheduleResult
+
+    @DELETE("api/v1/roadmaps/{roadmap_id}")
+    suspend fun deleteRoadmap(@Path("roadmap_id") roadmapId: String)
 
     @POST("api/v1/roadmaps/activities/{activity_id}/complete")
     suspend fun completeActivity(
@@ -239,6 +245,9 @@ interface MakeMeLearnApiService {
         @Path("thread_id") threadId: String,
         @Body body: MessageCreate
     ): MessageRead
+
+    @DELETE("api/v1/conversations/{thread_id}")
+    suspend fun deleteConversation(@Path("thread_id") threadId: String)
 
     // ==================== NOTIFICATIONS ====================
     @GET("api/v1/notifications")

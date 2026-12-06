@@ -27,7 +27,7 @@ from app.agents.runtime.verification import EvidenceLedger, verify_answer
 from app.agents.schemas.config import RunOutcome
 from app.backends.filesystem_backend import FilesystemBackend
 from app.capabilities.tools.registry import ToolContext, build_tools
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, VerificationError
 from app.db.enums import MessageRole, RunStatus
 from app.observability import audit_trail, metrics, run_tracer
 from app.repositories.approval_repository import ApprovalRepository
@@ -35,6 +35,14 @@ from app.repositories.audit_repository import AuditRepository
 from app.repositories.conversation_repository import ConversationRepository
 from app.repositories.run_repository import RunRepository
 from app.schemas.approval import ApprovalDecision, ApprovalRead
+
+
+_VERIFICATION_CORRECTION = (
+    "Vérification échouée : ta réponse précédente affirme avoir réalisé une action "
+    "qu'aucun outil n'a exécutée. Exécute réellement l'action avec l'outil approprié, "
+    "puis réponds avec le résultat vérifié. Si tu ne peux pas l'exécuter, dis "
+    "explicitement que rien n'a été modifié. N'affirme jamais une action non exécutée."
+)
 
 
 @dataclass(frozen=True)
@@ -72,11 +80,13 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
         checkpointer: Any,
         fallback_middleware: Any | None = None,
         model_override: bool = True,
+        summary_model: Any | None = None,
     ) -> None:
         self.session = session
         self.user_id = user_id
         self.storage = storage
         self.model = model
+        self.summary_model = summary_model
         self.checkpointer = checkpointer
         self.fallback_middleware = fallback_middleware
         self.model_override = model_override
@@ -122,6 +132,7 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
             middleware=(
                 [self.fallback_middleware] if self.fallback_middleware else ()
             ),
+            summary_model=self.summary_model,
         )
 
     async def _read_approvals(self, run_id: str) -> list[ApprovalRead]:
@@ -196,29 +207,33 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
         run = await self.runs.get(prepared.run_id)
         if run is None:
             raise NotFoundError("Run not found")
+        # Keep the id in a plain local: ORM instances are expired by every
+        # commit, and reading run.id from a failed session raises
+        # PendingRollbackError, hiding the real error.
+        run_id = run.id
 
         # A queued run becomes running only after a worker has claimed it.
         await self.runs.mark_running(run)
         await self.session.commit()
 
         span = run_tracer.start(
-            "agent.run", run.id, agent=request.agent_name, thread=request.thread_id
+            "agent.run", run_id, agent=request.agent_name, thread=request.thread_id
         )
         metrics.increment("agent.run.started")
         audit_trail.record(
             user_id=self.user_id,
             action="agent.run.started",
             resource_type="run",
-            resource_id=run.id,
+            resource_id=run_id,
             details={"agent": request.agent_name},
         )
         await self.audit.flush(audit_trail.entries)
-        run_event_bus.register_task(run.id, asyncio.current_task())
+        run_event_bus.register_task(run_id, asyncio.current_task())
         try:
             await run_event_bus.publish(
-                run.id, "started", agent=request.agent_name, thread=request.thread_id
+                run_id, "started", agent=request.agent_name, thread=request.thread_id
             )
-            agent = self._build(request.agent_name, request.thread_id, run.id)
+            agent = self._build(request.agent_name, request.thread_id, run_id)
             config = self._config(request.thread_id)
             checkpoint = await agent.aget_state(config)
             if checkpoint.values.get("messages"):
@@ -229,32 +244,48 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
                     for role, content in prepared.prior_messages
                 ]
                 messages.append({"role": "user", "content": request.message})
-            await run_event_bus.publish(run.id, "working")
+            await run_event_bus.publish(run_id, "working")
             result = await agent.ainvoke(
                 {"messages": messages},
                 config,
             )
-            return await self._finish(run, prepared.conversation_id, result, span)
+            try:
+                return await self._finish(
+                    run, prepared.conversation_id, result, span
+                )
+            except VerificationError:
+                # The answer claimed a side effect no tool performed. Give the
+                # model one chance to actually execute it (or retract it)
+                # instead of failing the whole run.
+                await run_event_bus.publish(
+                    run_id,
+                    "working",
+                    message="Vérification: action non prouvée, nouvelle tentative.",
+                )
+                result = await agent.ainvoke(
+                    {"messages": [{"role": "user", "content": _VERIFICATION_CORRECTION}]},
+                    config,
+                )
+                return await self._finish(
+                    run, prepared.conversation_id, result, span
+                )
         except asyncio.CancelledError:
-            await self.runs.cancel(run)
-            await self.session.commit()
-            self._evidence.pop(run.id, None)
+            await self._persist_cancelled(run_id)
             metrics.increment("agent.run.cancelled")
-            await run_event_bus.publish(run.id, "cancelled")
+            await run_event_bus.publish(run_id, "cancelled")
             run_tracer.finish(span)
             raise
         except Exception as exc:
             error = self._provider_error(exc)
-            await self.runs.fail(run, error=error)
-            await self.session.commit()
+            await self._persist_failure(run_id, error)
             metrics.increment("agent.run.failed")
-            self._evidence.pop(run.id, None)
-            await run_event_bus.publish(run.id, "failed", error=error)
+            self._evidence.pop(run_id, None)
+            await run_event_bus.publish(run_id, "failed", error=error)
             audit_trail.record(
                 user_id=self.user_id,
                 action="agent.run.failed",
                 resource_type="run",
-                resource_id=run.id,
+                resource_id=run_id,
                 details={"error": error},
             )
             await self.audit.flush(audit_trail.entries)
@@ -262,7 +293,26 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
             run_tracer.finish(span)
             raise
         finally:
-            run_event_bus.unregister_task(run.id)
+            run_event_bus.unregister_task(run_id)
+
+    async def _persist_failure(self, run_id: str, error: str) -> None:
+        """Save a failed status even when the session is mid-transaction."""
+
+        await self.session.rollback()
+        run = await self.runs.get(run_id)
+        if run is None:
+            return
+        await self.runs.fail(run, error=error)
+        await self.audit.flush(audit_trail.entries)
+        await self.session.commit()
+
+    async def _persist_cancelled(self, run_id: str) -> None:
+        await self.session.rollback()
+        run = await self.runs.get(run_id)
+        if run is None:
+            return
+        await self.runs.cancel(run)
+        await self.session.commit()
 
     async def resume(
         self, run_id: str, approval_id: str, decision: ApprovalDecision
@@ -278,15 +328,19 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
         if run.status != RunStatus.INTERRUPTED:
             raise NotFoundError("Run is not waiting for approval")
 
+        pending = dict(run.output_data or {})
+        pending.setdefault("interrupts", [])
         await self.approvals.decide(
             approval, approved=decision.approved, reason=decision.reason
         )
-        pending = dict(run.output_data or {})
-        pending.setdefault("interrupts", [])
+        # Claim the run in the same transaction as the decision: a duplicated
+        # decision (double tap, retried request) must not resume the run twice,
+        # and a half-applied decision must never leave it stuck.
+        await self.runs.mark_running(run)
         await self.session.commit()
 
         span = run_tracer.start(
-            "agent.run.resume", run.id, approval_id=approval.id
+            "agent.run.resume", run_id, approval_id=approval.id
         )
         metrics.increment("agent.run.resumed")
         audit_trail.record(
@@ -298,27 +352,23 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
         )
         await self.audit.flush(audit_trail.entries)
         await self.session.commit()
-        await run_event_bus.publish(run.id, "resumed", approval_id=approval.id)
+        await run_event_bus.publish(run_id, "resumed", approval_id=approval.id)
         command: Command = build_resume_command(
-            pending, await self.approvals.list_for_run(run.id)
+            pending, await self.approvals.list_for_run(run_id)
         )
         input_data = dict(run.input_data or {})
         agent_name = run.agent_name
         thread_id = str(input_data.get("thread_id", ""))
         try:
-            agent = self._build(agent_name, thread_id, run.id)
+            agent = self._build(agent_name, thread_id, run_id)
             result = await agent.ainvoke(command, self._config(thread_id))
-            await self.runs.mark_running(run)
             return await self._finish(run, run.conversation_id, result, span)
         except Exception as exc:
             error = self._provider_error(exc)
-            await self.runs.fail(run, error=error)
-            await self.session.commit()
+            await self._persist_failure(run_id, error)
             metrics.increment("agent.run.failed")
-            self._evidence.pop(run.id, None)
-            await run_event_bus.publish(run.id, "failed", error=error)
-            await self.audit.flush(audit_trail.entries)
-            await self.session.commit()
+            self._evidence.pop(run_id, None)
+            await run_event_bus.publish(run_id, "failed", error=error)
             run_tracer.finish(span)
             raise
 
@@ -363,8 +413,11 @@ class AgentRuntime:  # pylint: disable=too-many-instance-attributes
             )
 
         answer = extract_answer(result)
-        evidence = self._evidence.pop(run.id, EvidenceLedger())
+        # Do not drop the ledger before verification: a corrective retry reuses
+        # the same tool context and must still see the recorded mutations.
+        evidence = self._evidence.get(run.id, EvidenceLedger())
         verify_answer(answer, evidence)
+        self._evidence.pop(run.id, None)
         if answer and conversation_id:
             conversation = await self.conversations.get(conversation_id)
             if conversation is not None:

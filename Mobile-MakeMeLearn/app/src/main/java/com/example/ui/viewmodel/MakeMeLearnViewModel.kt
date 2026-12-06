@@ -32,6 +32,7 @@ import com.example.data.model.RunEvent
 import com.example.data.model.RunRead
 import com.example.data.model.ScheduleBody
 import com.example.data.model.UserRegister
+import com.example.data.network.ApiException
 import com.example.data.network.DynamicServerClient
 import com.example.data.network.OAuthRedirectBus
 import com.example.data.preferences.AppPreferencesStore
@@ -661,7 +662,7 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
             }
-            eventStreamJob = launch {
+            fun startEventStream(): Job = launch {
                 repository.streamRunEvents(runId)
                     .catch { e ->
                         lastEventAt.set(0L)
@@ -675,20 +676,34 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
                     .collect { event ->
                         lastEventAt.set(System.currentTimeMillis())
                         handleRunEvent(runId, event)
-                        if (event.isTerminal) {
-                            eventStreamJob?.cancel()
-                        }
                     }
             }
+            eventStreamJob = startEventStream()
             try {
-                eventStreamJob?.join()
-                // Cancel status polling once event stream finishes
-                statusPollingJob.cancel()
-                statusPollingJob.join()
-                repository.getRun(runId).onSuccess { latest ->
-                    val approvals = repository.listApprovals(runId).getOrNull() ?: latest.approvals
-                    val completedRun = latest.copy(approvals = approvals)
-                    saveRunDetail(completedRun)
+                var reconnects = 0
+                var latestRun: RunRead? = null
+                while (isActive) {
+                    eventStreamJob?.join()
+                    // The SSE stream can end before the run does (proxy/ngrok
+                    // hiccup, stale END marker). Trust the persisted status:
+                    // while the run is still active, reconnect instead of
+                    // silently going stale until the app is restarted.
+                    latestRun = repository.getRun(runId).getOrNull() ?: break
+                    val approvals = repository.listApprovals(runId).getOrNull()
+                        ?: latestRun.approvals
+                    latestRun = latestRun.copy(approvals = approvals)
+                    saveRunDetail(latestRun)
+                    if (!isRunStreaming(latestRun.status)) break
+                    if (reconnects >= MAX_STREAM_RECONNECTS) {
+                        showMessage("Le suivi de l'exécution s'est interrompu. Rouvrez la session pour le reprendre.")
+                        break
+                    }
+                    reconnects += 1
+                    delay(STREAM_RECONNECT_DELAY_MS)
+                    if (!isActive) break
+                    eventStreamJob = startEventStream()
+                }
+                latestRun?.takeIf { !isRunStreaming(it.status) }?.let { completedRun ->
                     loadRoadmapCreatedBy(completedRun)
                     refreshCalendarCreatedBy(completedRun)
                 }
@@ -851,6 +866,16 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
     private fun isTerminalRunStatus(status: String): Boolean =
         status.lowercase() in setOf("succeeded", "failed", "cancelled", "canceled", "completed", "rejected")
 
+    /** Refresh everything the server may have changed while the app was away. */
+    fun onAppResumed() {
+        refreshRunsAndApprovals()
+        val detail = _uiState.value.activeRunDetail
+        if (detail != null && isRunActive(detail.status)) {
+            refreshRunDetail(detail.effectiveId, streamIfRunning = true)
+        }
+        resumeActiveRuns()
+    }
+
     fun resumeActiveRuns() {
         if (resumeRunsJob?.isActive == true) return
         resumeRunsJob = viewModelScope.launch {
@@ -898,20 +923,68 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    /** Approvals with a decision request in flight, so retries cannot flood the API. */
+    private val decidingApprovals = mutableSetOf<String>()
+
     fun decideApproval(approvalId: String, approved: Boolean, comment: String? = null) {
+        if (!decidingApprovals.add(approvalId)) return
         viewModelScope.launch {
-            repository.decideApproval(approvalId, approved, comment).fold(
-                onSuccess = {
-                    showMessage(if (approved) "Action approuvée" else "Action refusée")
-                    refreshRunsAndApprovals()
-                    val runId = it.runId.takeIf { id -> id.isNotBlank() }
-                        ?: _uiState.value.activeRunDetail?.effectiveId
-                    if (!runId.isNullOrBlank()) {
-                        refreshRunDetail(runId)
-                        if (approved) streamRunEvents(runId)
+            try {
+                repository.decideApproval(approvalId, approved, comment).fold(
+                    onSuccess = { outcome ->
+                        showMessage(
+                            if (approved) "Décision envoyée : approbation en cours"
+                            else "Décision envoyée : refus en cours"
+                        )
+                        // The server accepted the decision and the worker resumes
+                        // the run; it must not stay pending in the UI.
+                        dropApproval(approvalId)
+                        refreshRunsAndApprovals()
+                        val runId = outcome.runId.takeIf { id -> id.isNotBlank() }
+                            ?: _uiState.value.activeRunDetail?.effectiveId
+                        if (!runId.isNullOrBlank()) {
+                            refreshRunDetail(runId)
+                            // The worker resumes the run for both decisions.
+                            streamRunEvents(runId)
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is ApiException && error.code in setOf(404, 409)) {
+                            // Already decided elsewhere or the run is terminal:
+                            // remove it instead of retrying the same request.
+                            dropApproval(approvalId)
+                            refreshRunsAndApprovals()
+                            showMessage("Cette demande n'est plus en attente.")
+                        } else {
+                            showMessage(error.message ?: "Erreur decision")
+                        }
                     }
+                )
+            } finally {
+                decidingApprovals.remove(approvalId)
+            }
+        }
+    }
+
+    private fun dropApproval(approvalId: String) {
+        _uiState.update { state ->
+            state.copy(
+                approvals = state.approvals.filterNot { it.effectiveId == approvalId },
+                activeRunDetail = state.activeRunDetail?.let { detail ->
+                    detail.copy(
+                        approvals = detail.approvals.filterNot {
+                            it.effectiveId == approvalId
+                        }
+                    )
                 },
-                onFailure = { e -> showMessage(e.message ?: "Erreur decision") }
+                runs = state.runs.map { run ->
+                    if (run.approvals.none { it.effectiveId == approvalId }) run
+                    else run.copy(
+                        approvals = run.approvals.filterNot {
+                            it.effectiveId == approvalId
+                        }
+                    )
+                }
             )
         }
     }
@@ -1147,6 +1220,70 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
                     _uiState.value.activeRoadmap?.id?.let { loadRoadmap(it) }
                 },
                 onFailure = { e -> showMessage(e.message ?: "Erreur de finalisation de l'activité") }
+            )
+        }
+    }
+
+    // ==================== DELETIONS ====================
+
+    fun deleteConversation(threadId: String) {
+        viewModelScope.launch {
+            repository.deleteConversation(threadId).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        val wasActive = state.activeThreadId == threadId
+                        state.copy(
+                            conversations = state.conversations.filterNot { it.threadId == threadId },
+                            activeThreadId = if (wasActive) "" else state.activeThreadId,
+                            messages = if (wasActive) emptyList() else state.messages,
+                            activeRunDetail = if (wasActive) null else state.activeRunDetail
+                        )
+                    }
+                    showMessage("Conversation supprimée")
+                },
+                onFailure = { e -> showMessage(e.message ?: "Suppression impossible") }
+            )
+        }
+    }
+
+    fun deleteGoal(goalId: String) {
+        viewModelScope.launch {
+            repository.deleteGoal(goalId).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            goals = state.goals.filterNot { it.id == goalId },
+                            selectedGoalDetail = state.selectedGoalDetail?.takeIf { it.id != goalId },
+                            savedRoadmaps = state.savedRoadmaps.filterNot { it.goalId == goalId },
+                            activeRoadmap = state.activeRoadmap?.takeIf { it.goalId != goalId }
+                        )
+                    }
+                    repository.listCalendarEvents().onSuccess { events ->
+                        _uiState.update { it.copy(calendarEvents = events) }
+                    }
+                    showMessage("Objectif supprimé")
+                },
+                onFailure = { e -> showMessage(e.message ?: "Suppression impossible") }
+            )
+        }
+    }
+
+    fun deleteRoadmap(roadmapId: String) {
+        viewModelScope.launch {
+            repository.deleteRoadmap(roadmapId).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            savedRoadmaps = state.savedRoadmaps.filterNot { it.id == roadmapId },
+                            activeRoadmap = state.activeRoadmap?.takeIf { it.id != roadmapId }
+                        )
+                    }
+                    repository.listCalendarEvents().onSuccess { events ->
+                        _uiState.update { it.copy(calendarEvents = events) }
+                    }
+                    showMessage("Parcours supprimé")
+                },
+                onFailure = { e -> showMessage(e.message ?: "Suppression impossible") }
             )
         }
     }
@@ -1593,6 +1730,8 @@ class MakeMeLearnViewModel(application: Application) : AndroidViewModel(applicat
         private const val RUN_STATUS_POLL_INTERVAL_MS = 12_000L
         private const val RUN_STATUS_SSE_GRACE_MS = 20_000L
         private const val MAX_RUN_EVENTS = 12
+        private const val MAX_STREAM_RECONNECTS = 3
+        private const val STREAM_RECONNECT_DELAY_MS = 3_000L
     }
 
 }

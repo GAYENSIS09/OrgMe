@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enums import EventStatus
@@ -57,6 +57,23 @@ class CalendarRepository(UserScopedRepository[CalendarEvent]):
             .limit(limit)
         )
         return list(result.scalars().all())
+
+    async def delete_for_activities(self, activity_ids: set[str]) -> int:
+        """Delete the scheduled rows of activities that are being removed.
+
+        The activity foreign key is ``ON DELETE SET NULL``: without this, the
+        sessions would survive their roadmap as orphan calendar events.
+        Reminders follow through their cascade.
+        """
+
+        if not activity_ids:
+            return 0
+        result = await self.session.execute(
+            delete(CalendarEvent)
+            .where(CalendarEvent.user_id == self.user_id)
+            .where(CalendarEvent.activity_id.in_(activity_ids))
+        )
+        return int(result.rowcount or 0)
 
     async def list_latest_revision(self) -> ScheduleRevision | None:
         result = await self.session.execute(

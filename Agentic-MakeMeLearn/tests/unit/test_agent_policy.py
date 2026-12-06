@@ -46,12 +46,20 @@ def test_tools_are_built_from_policy() -> None:
     assert names == {
         "read_preferences",
         "read_calendar",
+        "list_roadmaps",
         "schedule_roadmap",
         "create_reminder",
+        "create_event",
+        "cancel_event",
+        "reset_schedule",
     }
+    assert sensitive_tools(["reset_schedule"]) == {"reset_schedule": True}
     assert sensitive_tools(["schedule_roadmap", "read_preferences"]) == {
         "schedule_roadmap": True
     }
+    schedule = next(tool for tool in tools if tool.name == "schedule_roadmap")
+    # The horizon must come from the user's request, never a hidden default.
+    assert schedule.args_schema.model_fields["days"].is_required()
 
 
 def test_general_agent_can_create_a_persisted_roadmap() -> None:

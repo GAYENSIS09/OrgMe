@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SmartToy
@@ -121,6 +122,7 @@ fun AssistantScreen(
     onStreamRun: (String) -> Unit,
     onCancelRun: (String) -> Unit,
     onDecideApproval: (String, Boolean) -> Unit,
+    onDeleteConversation: (String) -> Unit,
     onRefreshRuns: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -165,6 +167,7 @@ fun AssistantScreen(
                     onStreamRun = onStreamRun,
                     onCancelRun = onCancelRun,
                     onDecideApproval = onDecideApproval,
+                    onDeleteConversation = onDeleteConversation,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -226,6 +229,7 @@ fun AssistantScreen(
                     },
                     onNewConversation = { showNewConvDialog = true },
                     onSelectAgent = onSelectAgent,
+                    onDeleteConversation = onDeleteConversation,
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 24.dp, vertical = 16.dp)
@@ -858,6 +862,26 @@ private fun runStatusTone(status: String): EditorialPillTone = when (status.lowe
 }
 
 @Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    description: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(description) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Supprimer") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler") }
+        }
+    )
+}
+
+@Composable
 private fun ThreadsAndRunsPane(
     state: MakeMeLearnUiState,
     onSelectAgent: (String) -> Unit,
@@ -865,6 +889,7 @@ private fun ThreadsAndRunsPane(
     onStreamRun: (String) -> Unit,
     onCancelRun: (String) -> Unit,
     onDecideApproval: (String, Boolean) -> Unit,
+    onDeleteConversation: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val pendingApprovals = remember(state.approvals) {
@@ -890,6 +915,7 @@ private fun ThreadsAndRunsPane(
         item { Text("CONVERSATIONS", style = MaterialTheme.typography.labelSmall, color = Muted) }
         items(state.conversations) { conv ->
             val active = conv.threadId == state.activeThreadId
+            var confirmDelete by remember(conv.threadId) { mutableStateOf(false) }
             StudioCard(onClick = { onSelectConversation(conv.threadId) }, accentBorder = active) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Forum, contentDescription = null, tint = if (active) Accent else Muted, modifier = Modifier.size(16.dp))
@@ -898,9 +924,29 @@ private fun ThreadsAndRunsPane(
                         text = conv.title?.takeIf { it.isNotBlank() } ?: conv.threadId,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Supprimer la conversation",
+                            tint = Danger,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+            }
+            if (confirmDelete) {
+                ConfirmDeleteDialog(
+                    title = "Supprimer la conversation ?",
+                    description = "Les messages seront supprimés. L'historique des exécutions est conservé.",
+                    onConfirm = {
+                        confirmDelete = false
+                        onDeleteConversation(conv.threadId)
+                    },
+                    onDismiss = { confirmDelete = false }
+                )
             }
         }
 
@@ -951,6 +997,7 @@ private fun ThreadsListPane(
     onSelectConversation: (String) -> Unit,
     onNewConversation: () -> Unit,
     onSelectAgent: (String) -> Unit,
+    onDeleteConversation: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -996,18 +1043,42 @@ private fun ThreadsListPane(
             }
         } else {
             items(state.conversations) { conv ->
+                var confirmDelete by remember(conv.threadId) { mutableStateOf(false) }
                 StudioCard(
                     onClick = { onSelectConversation(conv.threadId) },
                     accentBorder = conv.threadId == state.activeThreadId
                 ) {
-                    Text(
-                        conv.title?.takeIf { it.isNotBlank() } ?: "Conversation sans titre",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        "Statut : ${conversationStatusLabel(conv.status)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Muted
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                conv.title?.takeIf { it.isNotBlank() } ?: "Conversation sans titre",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "Statut : ${conversationStatusLabel(conv.status)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted
+                            )
+                        }
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = "Supprimer la conversation",
+                                tint = Danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                if (confirmDelete) {
+                    ConfirmDeleteDialog(
+                        title = "Supprimer la conversation ?",
+                        description = "Les messages seront supprimés. L'historique des exécutions est conservé.",
+                        onConfirm = {
+                            confirmDelete = false
+                            onDeleteConversation(conv.threadId)
+                        },
+                        onDismiss = { confirmDelete = false }
                     )
                 }
             }

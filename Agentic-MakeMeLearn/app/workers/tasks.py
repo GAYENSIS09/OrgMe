@@ -14,7 +14,9 @@ from app.agents.runtime.checkpointer import checkpointer_session
 from app.agents.runtime.runner import AgentRequest, PreparedAgentRun
 from app.backends.factory import build_storage_backend
 from app.core.config import get_settings
+from app.core.exceptions import NotFoundError
 from app.db.session import dispose_engine, get_session_factory, init_db
+from app.schemas.approval import ApprovalDecision
 from app.services.agent_service import AgentService
 from app.services.audit_retention_service import AuditRetentionService
 from app.services.learning_designer_service import LearningDesignerService
@@ -26,11 +28,22 @@ from app.workers.schedules import celery_app as _configured_app  # noqa: F401
 
 T = TypeVar("T")
 
+_WORKER_LOOP: asyncio.AbstractEventLoop | None = None
 
-def _run(coro: Coroutine[Any, Any, T]) -> T:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
+
+def _worker_loop() -> asyncio.AbstractEventLoop:
+    """Return this worker process's long-lived event loop.
+
+    Recreating a loop for every task leaves module-level cached HTTP clients
+    (LangChain/OpenAI/Google) attached to a closed loop: their cleanup then
+    fails with "Event loop is closed" and can poison the following task. One
+    loop per process keeps those clients valid and their cleanup inside a live
+    loop.
+    """
+
+    global _WORKER_LOOP  # pylint: disable=global-statement
+    loop = _WORKER_LOOP
+    if loop is None or loop.is_closed():
         # psycopg's async connection (used by the LangGraph checkpointer) cannot
         # run on the ProactorEventLoop, which is the Windows default. Uvicorn
         # already selects the compatible loop for the API process; Celery's solo
@@ -39,15 +52,42 @@ def _run(coro: Coroutine[Any, Any, T]) -> T:
             selector_policy = getattr(asyncio, "WindowsSelectorEventLoopPolicy", None)
             if selector_policy is not None:
                 asyncio.set_event_loop_policy(selector_policy())
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        _WORKER_LOOP = loop
+    return loop
 
-        async def run_and_dispose() -> T:
-            try:
-                return await coro
-            finally:
-                await dispose_engine()
 
-        return asyncio.run(run_and_dispose())
-    raise RuntimeError("Celery tasks must not run inside an active event loop")
+def _drain_pending_tasks(loop: asyncio.AbstractEventLoop) -> None:
+    """Cancel leftovers so one task cannot leak background work into the next."""
+
+    pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
+    for task in pending:
+        task.cancel()
+    if pending:
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+
+
+def _run(coro: Coroutine[Any, Any, T]) -> T:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("Celery tasks must not run inside an active event loop")
+
+    loop = _worker_loop()
+
+    async def run_and_dispose() -> T:
+        try:
+            return await coro
+        finally:
+            await dispose_engine()
+
+    try:
+        return loop.run_until_complete(run_and_dispose())
+    finally:
+        _drain_pending_tasks(loop)
 
 
 async def _session() -> AsyncSession:
@@ -217,6 +257,42 @@ def execute_agent_run(
     return _run(work())
 
 
+@celery_app.task(
+    name="app.workers.tasks.resume_agent_run",
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def resume_agent_run(
+    user_id: str,
+    run_id: str,
+    approval_id: str,
+    approved: bool,
+    reason: str | None = None,
+) -> str:
+    """Resume an interrupted run after a human decision, outside the API."""
+
+    async def work() -> str:
+        settings = get_settings()
+        async with await _session() as session:
+            service = AgentService(
+                session, user_id, build_storage_backend(settings), settings
+            )
+            async with checkpointer_session(settings) as saver:
+                try:
+                    await service._runtime(saver).resume(
+                        run_id,
+                        approval_id,
+                        ApprovalDecision(approved=approved, reason=reason),
+                    )
+                except NotFoundError:
+                    # A duplicate decision (double tap, retried request) lost
+                    # the race: the run is already resumed or terminal.
+                    return "skipped"
+        return "resumed"
+
+    return _run(work())
+
+
 __all__ = [
     "celery_app",
     "enqueue_document_analysis",
@@ -224,6 +300,7 @@ __all__ = [
     "generate_roadmap",
     "process_outbox_batch",
     "purge_old_audit_events",
+    "resume_agent_run",
     "schedule_roadmap",
     "send_due_reminders",
     "send_motivation",

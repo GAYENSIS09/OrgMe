@@ -32,6 +32,15 @@ async def list_conversations(
     return await service.list()
 
 
+@router.delete("/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_conversation(
+    thread_id: str,
+    service: ConversationService = Depends(get_conversation_service),
+) -> None:
+    """Delete a conversation and its messages; run history is kept."""
+    await service.delete(thread_id)
+
+
 @router.get("/{thread_id}/messages", response_model=list[MessageRead])
 async def list_messages(
     thread_id: str,

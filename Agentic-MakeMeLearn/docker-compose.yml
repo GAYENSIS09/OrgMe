@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: agentic_db
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      # Dedicated host port: a machine-local PostgreSQL may already own 5432.
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +21,8 @@ services:
     image: redis:7-alpine
     command: redis-server --appendonly yes
     ports:
-      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+      # Dedicated host port: a machine-local Redis may already own 6379/6380.
+      - "127.0.0.1:${REDIS_PORT:-56379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -85,7 +87,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=info"]
+    # All agent runs share one provider key; a lower concurrency avoids
+    # turning a burst into 429/413 responses from the free tiers.
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=${WORKER_CONCURRENCY:-4}"]
     env_file:
       - .env
     environment:

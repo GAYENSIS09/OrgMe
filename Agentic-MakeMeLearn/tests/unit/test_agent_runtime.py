@@ -232,12 +232,37 @@ async def test_assistant_can_leave_a_cancelled_roadmap_request_unexecuted(sessio
     assert await RoadmapRepository(session, user.id).list_for_goal(goal.id) == []
 
 
-async def test_unverified_action_claim_fails_the_run(session, user, storage, checkpoint_saver) -> None:
+async def test_unverified_action_claim_gets_one_corrective_retry(
+    session, user, storage, checkpoint_saver
+) -> None:
     model = ScriptedModel(
         responses=[
-            AIMessage(content="C'est fait : j'ai déplacé la séance et modifié ton planning.")
+            AIMessage(content="C'est fait : j'ai déplacé la séance et modifié ton planning."),
+            AIMessage(
+                content="Je n'ai pas modifié le planning : aucun outil n'a été exécuté."
+            ),
         ]
     )
+    runtime = AgentRuntime(
+        session, user.id, storage, model=model, checkpointer=checkpoint_saver
+    )
+
+    outcome = await runtime.run(
+        AgentRequest(
+            thread_id=f"runtime-unverified-{uuid4().hex}",
+            message="Déplace la séance",
+        )
+    )
+
+    assert outcome.status == RunStatus.SUCCEEDED
+    assert "pas modifié" in (outcome.answer or "")
+
+
+async def test_persistent_unverified_action_claim_fails_the_run(
+    session, user, storage, checkpoint_saver
+) -> None:
+    claim = AIMessage(content="C'est fait : j'ai déplacé la séance.")
+    model = ScriptedModel(responses=[claim, claim])
     runtime = AgentRuntime(
         session, user.id, storage, model=model, checkpointer=checkpoint_saver
     )

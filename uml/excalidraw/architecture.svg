@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="490" viewBox="0 0 1320 490" font-family="Trebuchet MS, Segoe UI, sans-serif">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M 0 0 L 10 5 L 0 10 z" fill="#5A5147"/>
+</marker>
+</defs>
+<rect width="100%" height="100%" fill="#F7F1E7"/>
+<line x1="320.0" y1="245.0" x2="400.0" y2="245.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="640.0" y1="245.0" x2="720.0" y2="245.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="520.0" y1="290.0" x2="520.0" y2="360.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="720.0" y1="245.0" x2="640.0" y2="405.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="640.0" y1="405.0" x2="720.0" y2="405.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="320.0" y1="405.0" x2="400.0" y2="405.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="520.0" y1="200.0" x2="520.0" y2="130.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="640.0" y1="245.0" x2="720.0" y2="85.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="960.0" y1="245.0" x2="1040.0" y2="85.0" stroke="#5A5147" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="80" y="200" width="240" height="90" rx="14" fill="#E7C7B3" stroke="#191512" stroke-width="2"/>
+<text x="200.0" y="240.1" text-anchor="middle" font-size="16" fill="#191512">Application Android</text><text x="200.0" y="261.1" text-anchor="middle" font-size="16" fill="#191512">Jetpack Compose</text>
+<rect x="400" y="200" width="240" height="90" rx="14" fill="#EDE3D2" stroke="#191512" stroke-width="2"/>
+<text x="520.0" y="240.1" text-anchor="middle" font-size="16" fill="#191512">API FastAPI</text><text x="520.0" y="261.1" text-anchor="middle" font-size="16" fill="#191512">REST /api/v1 · SSE</text>
+<rect x="720" y="200" width="240" height="90" rx="14" fill="#C9D8CC" stroke="#191512" stroke-width="2"/>
+<text x="840.0" y="240.1" text-anchor="middle" font-size="16" fill="#191512">Services métier</text><text x="840.0" y="261.1" text-anchor="middle" font-size="16" fill="#191512">règles · droits</text>
+<rect x="400" y="360" width="240" height="90" rx="14" fill="#F0DDB8" stroke="#191512" stroke-width="2"/>
+<text x="520.0" y="400.1" text-anchor="middle" font-size="16" fill="#191512">Runtime agents</text><text x="520.0" y="421.1" text-anchor="middle" font-size="16" fill="#191512">DeepAgents · LangGraph</text>
+<rect x="720" y="360" width="240" height="90" rx="14" fill="#FFFFFF" stroke="#191512" stroke-width="2"/>
+<text x="840.0" y="400.1" text-anchor="middle" font-size="16" fill="#191512">Fournisseurs LLM</text><text x="840.0" y="421.1" text-anchor="middle" font-size="16" fill="#191512">Gemini · Groq · …</text>
+<rect x="400" y="40" width="240" height="90" rx="14" fill="#FFFFFF" stroke="#191512" stroke-width="2"/>
+<text x="520.0" y="69.6" text-anchor="middle" font-size="16" fill="#191512">PostgreSQL</text><text x="520.0" y="90.6" text-anchor="middle" font-size="16" fill="#191512">métier · checkpoints</text><text x="520.0" y="111.6" text-anchor="middle" font-size="16" fill="#191512">pgvector</text>
+<rect x="720" y="40" width="240" height="90" rx="14" fill="#FFFFFF" stroke="#191512" stroke-width="2"/>
+<text x="840.0" y="80.1" text-anchor="middle" font-size="16" fill="#191512">Redis</text><text x="840.0" y="101.1" text-anchor="middle" font-size="16" fill="#191512">Celery · événements SSE</text>
+<rect x="1040" y="40" width="240" height="90" rx="14" fill="#FFFFFF" stroke="#191512" stroke-width="2"/>
+<text x="1160.0" y="80.1" text-anchor="middle" font-size="16" fill="#191512">Stockage</text><text x="1160.0" y="101.1" text-anchor="middle" font-size="16" fill="#191512">fichiers &amp; ressources</text>
+<rect x="80" y="360" width="240" height="90" rx="14" fill="#C9D8CC" stroke="#191512" stroke-width="2"/>
+<text x="200.0" y="400.1" text-anchor="middle" font-size="16" fill="#191512">Worker Celery</text><text x="200.0" y="421.1" text-anchor="middle" font-size="16" fill="#191512">+ Beat</text>
+</svg>

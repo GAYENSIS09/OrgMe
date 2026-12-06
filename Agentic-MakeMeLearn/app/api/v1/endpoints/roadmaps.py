@@ -52,6 +52,15 @@ async def get_roadmap(
     return await service.read(roadmap_id)
 
 
+@router.delete("/{roadmap_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_roadmap(
+    roadmap_id: str,
+    service: LearningDesignerService = Depends(get_learning_designer),
+) -> None:
+    """Delete a roadmap and the calendar sessions of its activities."""
+    await service.delete(roadmap_id)
+
+
 @router.post("/{roadmap_id}/schedule", response_model=ScheduleResult)
 async def schedule_roadmap(
     roadmap_id: str,

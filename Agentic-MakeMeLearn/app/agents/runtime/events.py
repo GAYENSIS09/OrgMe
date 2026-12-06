@@ -95,6 +95,10 @@ class RunEventBus:
             client = Redis.from_url(self.redis_url, decode_responses=True)
             try:
                 key = self._stream_key(run_id)
+                if event_type == "resumed":
+                    # The previous interrupt cycle ended the stream with an END
+                    # marker; a fresh subscriber must not stop on it.
+                    await client.delete(key)
                 await client.xadd(
                     key,
                     {

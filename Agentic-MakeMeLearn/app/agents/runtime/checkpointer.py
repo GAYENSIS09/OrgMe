@@ -157,8 +157,8 @@ async def checkpointer_session(
 ) -> AsyncIterator[Any]:
     """Yield an isolated saver for Celery tasks and tests.
 
-    These callers run one event loop per unit of work, which means a
-    process-wide pool cannot be reused across tasks. The FastAPI request path
+    These callers cannot reuse the API's lifespan-owned pool: the pool is
+    opened and closed inside the task's event loop. The FastAPI request path
     uses the lifespan-owned :class:`Checkpointer` instead.
     """
 

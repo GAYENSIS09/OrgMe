@@ -83,10 +83,20 @@ async def list_approvals(
     return await service.list_approvals(run_id=run_id)
 
 
-@router.post("/approvals/{approval_id}/decide", response_model=RunOutcome)
+@router.post(
+    "/approvals/{approval_id}/decide",
+    response_model=RunOutcome,
+    status_code=202,
+)
 async def decide(
     approval_id: str,
     payload: ApprovalDecision,
     service: AgentService = Depends(get_agent_service),
 ) -> RunOutcome:
+    """Accept a decision and let the worker resume the run.
+
+    The response is the run's current state. Repeating the call is safe: an
+    already decided approval returns the same state instead of an error.
+    """
+
     return await service.decide(approval_id, payload)

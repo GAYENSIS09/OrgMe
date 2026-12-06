@@ -47,12 +47,33 @@ class CreateGoalArgs(_Strict):
 class ScheduleRoadmapArgs(_Strict):
     roadmap_id: str
     start_date: str | None = None
-    days: int = Field(default=90, ge=1, le=90)
+    # Required on purpose: the horizon must come from the user's request
+    # ("cette semaine" -> 7, "3 semaines" -> 21), never from a hidden default.
+    days: int = Field(ge=1, le=90)
 
 
 class ReadCalendarArgs(_Strict):
     start_date: str
     end_date: str
+
+
+class CreateEventArgs(_Strict):
+    title: str = Field(min_length=1, max_length=300)
+    start_at: str
+    end_at: str
+    kind: str = "fixed"
+    # Materialise the same slot on the following days (routines): the app
+    # displays plain rows, it does not expand recurrence rules yet.
+    repeat_days: int = Field(default=1, ge=1, le=90)
+    weekdays_only: bool = False
+
+
+class CancelEventArgs(_Strict):
+    event_id: str
+
+
+class ResetScheduleArgs(_Strict):
+    include_fixed: bool = False
 
 
 class CreateReminderArgs(_Strict):

@@ -6,9 +6,11 @@ services, and permission checks happen before a tool is exposed to the model.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import wraps
 from typing import Any
 
 from dateutil import parser as date_parser
@@ -22,6 +24,8 @@ from app.capabilities.tools.schemas import (
     AddNoteArgs,
     AnalyzePdfArgs,
     ConfirmActivityArgs,
+    CancelEventArgs,
+    CreateEventArgs,
     CreateGoalArgs,
     CreateReminderArgs,
     GenerateRoadmapArgs,
@@ -31,11 +35,18 @@ from app.capabilities.tools.schemas import (
     ReadResourceArgs,
     RecallMemoryArgs,
     RememberArgs,
+    ResetScheduleArgs,
     ScheduleRoadmapArgs,
     WebSearchArgs,
 )
 from app.core.config import get_settings
-from app.core.exceptions import ValidationError
+from app.core.exceptions import (
+    AuthenticationError,
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+)
+from app.db.enums import EventKind, EventSource, EventStatus
 from app.db.models.roadmap import Roadmap
 from app.repositories.activity_repository import ActivityRepository
 from app.repositories.calendar_repository import CalendarRepository
@@ -73,6 +84,9 @@ class ToolContext:
     thread_id: str = ""
     model: Any | None = None
     evidence: EvidenceLedger = field(default_factory=EvidenceLedger)
+    # One AsyncSession is shared by every tool call of a run; parallel tool
+    # calls must not flush it concurrently.
+    db_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def record(
         self, tool_name: str, resource_type: str, resource_id: str | None
@@ -105,6 +119,42 @@ def _json(value: Any) -> str:
             for item in value
         ]
     return json.dumps(value, ensure_ascii=False, default=str)
+
+
+_RECOVERABLE_TOOL_ERRORS = (NotFoundError, ValidationError, ConflictError)
+
+
+def _guarded(func: Any, lock: asyncio.Lock) -> Any:
+    """Serialize session access and report expected errors to the model.
+
+    Tool calls of one agent turn can run concurrently while sharing a single
+    AsyncSession; concurrent flushes corrupt that session. Expected domain
+    errors (unknown id, invalid arguments) are returned as JSON so the model
+    can correct its request instead of failing the whole run.
+    """
+
+    @wraps(func)
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        async with lock:
+            try:
+                return await func(*args, **kwargs)
+            except AuthenticationError:
+                # An expired session is not something the model can fix.
+                raise
+            except _RECOVERABLE_TOOL_ERRORS as exc:
+                return _json(
+                    {
+                        "error": exc.message,
+                        "recoverable": True,
+                        "hint": (
+                            "The request was not executed. Fix the parameters "
+                            "(stale or unknown id?) and retry, or ask the user "
+                            "for clarification."
+                        ),
+                    }
+                )
+
+    return wrapper
 
 
 def build_tools(agent_name: str, context: ToolContext) -> list[BaseTool]:
@@ -260,7 +310,7 @@ def build_tools(agent_name: str, context: ToolContext) -> list[BaseTool]:
         )
 
     async def schedule_roadmap(
-        roadmap_id: str, start_date: str | None = None, days: int = 90
+        roadmap_id: str, days: int, start_date: str | None = None
     ) -> str:
         try:
             parsed = date_parser.isoparse(start_date) if start_date else datetime.now(UTC)
@@ -282,6 +332,112 @@ def build_tools(agent_name: str, context: ToolContext) -> list[BaseTool]:
         if await calendar.revisions.get(result.revision_id) is not None:
             context.record("schedule_roadmap", "schedule_revision", result.revision_id)
         return _json(result)
+
+    async def create_event(
+        title: str,
+        start_at: str,
+        end_at: str,
+        kind: str = "fixed",
+        repeat_days: int = 1,
+        weekdays_only: bool = False,
+    ) -> str:
+        try:
+            start = date_parser.isoparse(start_at)
+            end = date_parser.isoparse(end_at)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError(
+                "start_at and end_at must be ISO-8601 datetimes"
+            ) from exc
+        if end <= start:
+            raise ValidationError("end_at must be after start_at")
+        if (start.tzinfo is None) != (end.tzinfo is None):
+            raise ValidationError(
+                "start_at and end_at must both include a timezone, or both omit it"
+            )
+        try:
+            event_kind = EventKind(kind)
+        except ValueError as exc:
+            raise ValidationError("kind must be 'fixed' or 'locked'") from exc
+        if event_kind not in (EventKind.FIXED, EventKind.LOCKED):
+            raise ValidationError("kind must be 'fixed' or 'locked'")
+
+        preference = await preferences.get_preferences()
+        timezone_name = (
+            preference.timezone
+            if preference
+            else get_settings().default_timezone
+        )
+        calendar = CalendarRepository(context.session, context.user_id)
+        duration = end - start
+        created_ids: list[str] = []
+        for offset in range(repeat_days):
+            occurrence_start = start + timedelta(days=offset)
+            if weekdays_only and occurrence_start.weekday() >= 5:
+                continue
+            event = await calendar.add(
+                calendar.new(
+                    activity_id=None,
+                    title=title,
+                    start_at=occurrence_start,
+                    end_at=occurrence_start + duration,
+                    timezone=timezone_name,
+                    recurrence_rule=None,
+                    kind=event_kind,
+                    status=EventStatus.SCHEDULED,
+                    source=EventSource.AGENT,
+                )
+            )
+            created_ids.append(event.id)
+        await context.session.commit()
+        for event_id in created_ids:
+            if await calendar.get(event_id) is not None:
+                context.record("create_event", "calendar_event", event_id)
+        return _json(
+            {
+                "event_ids": created_ids,
+                "count": len(created_ids),
+                "title": title,
+                "first_start_at": start.isoformat(),
+                "kind": event_kind.value,
+                "repeat_days": repeat_days,
+                "weekdays_only": weekdays_only,
+            }
+        )
+
+    async def cancel_event(event_id: str) -> str:
+        calendar = CalendarRepository(context.session, context.user_id)
+        event = await calendar.get(event_id)
+        if event is None:
+            raise NotFoundError("Calendar event not found")
+        event.status = EventStatus.CANCELLED
+        await context.session.commit()
+        return _json(
+            {
+                "event_id": event.id,
+                "title": event.title,
+                "status": event.status.value,
+            }
+        )
+
+    async def reset_schedule(include_fixed: bool = False) -> str:
+        calendar = CalendarRepository(context.session, context.user_id)
+        events = await calendar.list_active(limit=1000)
+        cancelled = 0
+        for event in events:
+            if (
+                event.kind in (EventKind.FIXED, EventKind.LOCKED)
+                and not include_fixed
+            ):
+                continue
+            event.status = EventStatus.CANCELLED
+            cancelled += 1
+        await context.session.commit()
+        return _json(
+            {
+                "cancelled": cancelled,
+                "include_fixed": include_fixed,
+            }
+        )
 
     async def read_calendar(start_date: str, end_date: str) -> str:
         try:
@@ -401,7 +557,22 @@ def build_tools(agent_name: str, context: ToolContext) -> list[BaseTool]:
         "schedule_roadmap": (
             schedule_roadmap,
             ScheduleRoadmapArgs,
-            "Après validation, inscrire les activités de ce parcours dans le planning interne MakeMeLearn. Préserve les événements fixes, respecte les préférences et crée une révision. Par défaut, commence aujourd'hui et recherche des créneaux sur 90 jours pour planifier le plus d'activités possible ; signale celles qui n'ont pas trouvé de créneau.",
+            "Après validation, inscrire les activités de ce parcours dans le planning interne MakeMeLearn en les répartissant sur `days` jours. `days` est obligatoire et doit refléter la demande de l'utilisateur : 'aujourd'hui/demain' = 1-2, 'cette semaine' = 7, '3 semaines' = 21, 'ce mois' = 30. Ne choisis jamais un horizon plus long ou plus court que ce qui est demandé. Préserve les engagements fixes, respecte les préférences et crée une révision. Signale les activités qui n'ont pas trouvé de créneau.",
+        ),
+        "create_event": (
+            create_event,
+            CreateEventArgs,
+            "Créer un engagement fixe (sport, stage, cours, trajet, sommeil...) dans le calendrier de l'utilisateur pour qu'aucune séance d'apprentissage ne soit planifiée par-dessus. Utiliser des dates ISO-8601 avec fuseau horaire. repeat_days répète le créneau sur les jours suivants (weekdays_only pour sauter les week-ends). À faire avant de planifier un parcours quand l'utilisateur mentionne ses horaires habituels.",
+        ),
+        "cancel_event": (
+            cancel_event,
+            CancelEventArgs,
+            "Annuler un événement du calendrier (séance, routine, pause) à partir de son identifiant. Lire d'abord le calendrier avec read_calendar pour retrouver l'identifiant.",
+        ),
+        "reset_schedule": (
+            reset_schedule,
+            ResetScheduleArgs,
+            "Annuler toutes les séances planifiées pour repartir de zéro. Par défaut les routines fixes (sport, stage) sont conservées ; include_fixed=true pour tout annuler. Action sensible : demander confirmation à l'utilisateur avant.",
         ),
         "read_calendar": (
             read_calendar,
@@ -446,7 +617,7 @@ def build_tools(agent_name: str, context: ToolContext) -> list[BaseTool]:
         func, schema, description = factories[name]
         tools.append(
             StructuredTool.from_function(
-                coroutine=func,
+                coroutine=_guarded(func, context.db_lock),
                 name=name,
                 description=description,
                 args_schema=schema,

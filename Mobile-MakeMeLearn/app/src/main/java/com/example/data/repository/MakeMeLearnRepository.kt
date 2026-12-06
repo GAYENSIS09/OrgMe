@@ -45,6 +45,7 @@ import com.example.data.model.UploadResult
 import com.example.data.model.UnreadNotificationCount
 import com.example.data.model.UserRead
 import com.example.data.model.UserRegister
+import com.example.data.network.ApiException
 import com.example.data.network.DynamicServerClient
 import kotlinx.coroutines.flow.Flow
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -73,7 +74,7 @@ class MakeMeLearnRepository(private val client: DynamicServerClient) {
             } else {
                 friendlyHttpMessage(e)
             }
-            Result.failure(Exception(message))
+            Result.failure(ApiException(e.code(), message))
         } catch (e: IOException) {
             Result.failure(Exception("Impossible de joindre MakeMeLearn. Vérifiez votre connexion, puis réessayez."))
         } catch (e: Exception) {
@@ -215,6 +216,7 @@ class MakeMeLearnRepository(private val client: DynamicServerClient) {
     suspend fun listGoals(): Result<List<GoalRead>> = safeCall { api.listGoals() }
     suspend fun getGoal(goalId: String): Result<GoalRead> = safeCall { api.getGoal(goalId) }
     suspend fun updateGoal(goalId: String, body: GoalUpdate): Result<GoalRead> = safeCall { api.updateGoal(goalId, body) }
+    suspend fun deleteGoal(goalId: String): Result<Unit> = safeCall { api.deleteGoal(goalId) }
 
     // Files & Documents
     suspend fun uploadFile(fileName: String, mimeType: String, bytes: ByteArray): Result<UploadResult> = safeCall {
@@ -241,6 +243,7 @@ class MakeMeLearnRepository(private val client: DynamicServerClient) {
     suspend fun getRoadmap(roadmapId: String): Result<RoadmapRead> = safeCall { api.getRoadmap(roadmapId) }
     suspend fun scheduleRoadmap(roadmapId: String, body: ScheduleBody): Result<ScheduleResult> =
         safeCall { api.scheduleRoadmap(roadmapId, body) }
+    suspend fun deleteRoadmap(roadmapId: String): Result<Unit> = safeCall { api.deleteRoadmap(roadmapId) }
     suspend fun completeActivity(activityId: String, body: ActivityCompletion = ActivityCompletion()): Result<Map<String, Any?>> =
         safeCall { api.completeActivity(activityId, body) }
 
@@ -304,6 +307,8 @@ class MakeMeLearnRepository(private val client: DynamicServerClient) {
     ): Result<MessageRead> = safeCall {
         api.addMessage(threadId, MessageCreate(role = role, content = content, attachments = attachments))
     }
+    suspend fun deleteConversation(threadId: String): Result<Unit> =
+        safeCall { api.deleteConversation(threadId) }
 
     // Notifications
     suspend fun listNotifications(unreadOnly: Boolean = false, limit: Int = 100): Result<List<NotificationRead>> =

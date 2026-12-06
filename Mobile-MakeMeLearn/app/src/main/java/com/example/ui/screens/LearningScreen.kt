@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Flag
@@ -119,6 +120,8 @@ fun LearningScreen(
     onUpdateGoalStatus: (goalId: String, status: String) -> Unit,
     onGenerateRoadmap: (goalId: String, resourceIds: List<String>, notes: String, weeks: Int) -> Unit,
     onLoadRoadmap: (roadmapId: String) -> Unit,
+    onDeleteGoal: (goalId: String) -> Unit,
+    onDeleteRoadmap: (roadmapId: String) -> Unit,
     onScheduleRoadmap: (roadmapId: String) -> Unit,
     onCompleteActivity: (activityId: String, note: String?) -> Unit,
     onUploadUri: (Uri) -> Unit,
@@ -164,6 +167,8 @@ fun LearningScreen(
                         onUpdateGoalStatus = onUpdateGoalStatus,
                         onOpenGenerateRoadmap = { roadmapDialogForGoal = it },
                         onLoadRoadmap = onLoadRoadmap,
+                        onDeleteGoal = onDeleteGoal,
+                        onDeleteRoadmap = onDeleteRoadmap,
                         onScheduleRoadmap = onScheduleRoadmap,
                         onCompleteActivity = { completeActivityId = it },
                         onOpenNotes = onLoadActivityNotes,
@@ -217,6 +222,8 @@ fun LearningScreen(
                             onUpdateGoalStatus = onUpdateGoalStatus,
                             onOpenGenerateRoadmap = { roadmapDialogForGoal = it },
                             onLoadRoadmap = onLoadRoadmap,
+                            onDeleteGoal = onDeleteGoal,
+                            onDeleteRoadmap = onDeleteRoadmap,
                             onScheduleRoadmap = onScheduleRoadmap,
                             onCompleteActivity = { completeActivityId = it },
                             onOpenNotes = onLoadActivityNotes,
@@ -322,6 +329,26 @@ fun LearningScreen(
 }
 
 @Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    description: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(description) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Supprimer") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler") }
+        }
+    )
+}
+
+@Composable
 private fun GoalsAndRoadmapSection(
     state: MakeMeLearnUiState,
     onOpenCreateGoal: () -> Unit,
@@ -329,6 +356,8 @@ private fun GoalsAndRoadmapSection(
     onUpdateGoalStatus: (String, String) -> Unit,
     onOpenGenerateRoadmap: (GoalRead) -> Unit,
     onLoadRoadmap: (String) -> Unit,
+    onDeleteGoal: (String) -> Unit,
+    onDeleteRoadmap: (String) -> Unit,
     onScheduleRoadmap: (String) -> Unit,
     onCompleteActivity: (String) -> Unit,
     onOpenNotes: (String) -> Unit,
@@ -431,6 +460,7 @@ private fun GoalsAndRoadmapSection(
             )
         } else {
             filteredGoals.forEach { goal ->
+                var confirmDelete by remember(goal.id) { mutableStateOf(false) }
                 StudioCard(onClick = { onOpenGoalDetail(goal.id) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -500,7 +530,25 @@ private fun GoalsAndRoadmapSection(
                                 )
                             }
                         }
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = "Supprimer l'objectif",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
+                }
+                if (confirmDelete) {
+                    ConfirmDeleteDialog(
+                        title = "Supprimer l'objectif ?",
+                        description = "Ses parcours et leurs séances planifiées seront aussi supprimés.",
+                        onConfirm = {
+                            confirmDelete = false
+                            onDeleteGoal(goal.id)
+                        },
+                        onDismiss = { confirmDelete = false }
+                    )
                 }
             }
         }
@@ -527,26 +575,50 @@ private fun GoalsAndRoadmapSection(
                         add("v${roadmap.version} · ${roadmap.status}")
                         if (state.activeRoadmap?.id == roadmap.id) add("actif")
                     }.joinToString(" · ")
-                    OutlinedButton(
-                        onClick = { onLoadRoadmap(roadmap.id) },
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth()
+                    var confirmDelete by remember(roadmap.id) { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                roadmap.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                details,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        OutlinedButton(
+                            onClick = { onLoadRoadmap(roadmap.id) },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    roadmap.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    details,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = "Supprimer le parcours",
+                                tint = MaterialTheme.colorScheme.error
                             )
                         }
+                    }
+                    if (confirmDelete) {
+                        ConfirmDeleteDialog(
+                            title = "Supprimer le parcours ?",
+                            description = "Ses séances planifiées seront aussi supprimées.",
+                            onConfirm = {
+                                confirmDelete = false
+                                onDeleteRoadmap(roadmap.id)
+                            },
+                            onDismiss = { confirmDelete = false }
+                        )
                     }
                 }
             }

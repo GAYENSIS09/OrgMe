@@ -180,7 +180,7 @@ fun MakeMeLearnApp(viewModel: MakeMeLearnViewModel = viewModel()) {
     DisposableEffect(lifecycleOwner, state.isSignedIn) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && state.isSignedIn) {
-                viewModel.resumeActiveRuns()
+                viewModel.onAppResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -368,6 +368,7 @@ fun MakeMeLearnApp(viewModel: MakeMeLearnViewModel = viewModel()) {
                                     onStreamRun = { viewModel.refreshRunDetail(it, streamIfRunning = true) },
                                     onCancelRun = { viewModel.cancelRun(it) },
                                     onDecideApproval = { id, ok -> viewModel.decideApproval(id, ok) },
+                                    onDeleteConversation = { viewModel.deleteConversation(it) },
                                     onRefreshRuns = { viewModel.refreshRunsAndApprovals() },
                                 )
                                 MainDestination.PLANNING -> PlanningScreen(
@@ -401,6 +402,8 @@ fun MakeMeLearnApp(viewModel: MakeMeLearnViewModel = viewModel()) {
                                     onUpdateGoalStatus = { id, st -> viewModel.updateGoalStatus(id, st) },
                                     onGenerateRoadmap = { gid, res, notes, w -> viewModel.generateRoadmap(gid, res, notes, w) },
                                     onLoadRoadmap = { viewModel.loadRoadmap(it) },
+                                    onDeleteGoal = { viewModel.deleteGoal(it) },
+                                    onDeleteRoadmap = { viewModel.deleteRoadmap(it) },
                                     onScheduleRoadmap = { viewModel.scheduleRoadmap(it) },
                                     onCompleteActivity = { aid, note -> viewModel.completeActivity(aid, note) },
                                     onUploadUri = { viewModel.uploadFileFromUri(it) },

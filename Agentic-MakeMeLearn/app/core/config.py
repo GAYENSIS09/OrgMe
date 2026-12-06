@@ -84,6 +84,10 @@ class Settings(BaseSettings):
     model_provider: str | None = None
     vision_model: str | None = None
     transcription_model: str = "whisper-1"
+    # Model used by context summarization. When unset, the runtime prefers a
+    # provider different from the main agent model so one exhausted quota does
+    # not break both the conversation and its summaries.
+    summarization_model: str | None = None
 
     # Optional keys for the provider registry in ``app.models.providers``.
     # They are read from the process environment by pydantic-settings; no

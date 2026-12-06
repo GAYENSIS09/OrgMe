@@ -30,6 +30,14 @@ async def get_goal(
     return await service.get(goal_id)
 
 
+@router.delete("/{goal_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_goal(
+    goal_id: str, service: GoalService = Depends(get_goal_service)
+) -> None:
+    """Delete a goal, its roadmaps and their scheduled sessions."""
+    await service.delete(goal_id)
+
+
 @router.patch("/{goal_id}", response_model=GoalRead)
 async def update_goal(
     goal_id: str,

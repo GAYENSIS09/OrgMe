@@ -348,6 +348,27 @@ class LearningDesignerService:
             for roadmap in roadmaps
         ]
 
+    async def delete(self, roadmap_id: str) -> None:
+        """Delete a roadmap and the calendar sessions of its activities."""
+
+        roadmap = await self.roadmaps.get(roadmap_id)
+        if roadmap is None:
+            raise NotFoundError("Roadmap not found")
+        activity_ids = {
+            activity.id
+            for activity in await self.activities.list_for_roadmap(roadmap_id)
+        }
+        # Imported lazily to keep the designer free of calendar concerns at
+        # import time.
+        # pylint: disable-next=import-outside-toplevel
+        from app.repositories.calendar_repository import CalendarRepository
+
+        await CalendarRepository(self.session, self.user_id).delete_for_activities(
+            activity_ids
+        )
+        await self.roadmaps.delete(roadmap)
+        await self.session.commit()
+
     async def read(self, roadmap_id: str) -> RoadmapRead:
         roadmap = await self.roadmaps.get(roadmap_id)
         if roadmap is None:

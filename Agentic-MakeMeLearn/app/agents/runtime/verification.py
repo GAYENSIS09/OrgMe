@@ -12,48 +12,78 @@ from dataclasses import dataclass, field
 
 from app.core.exceptions import VerificationError
 
-_ACTION_VERBS = (
+# Stems are matched with a trailing ``\w*`` so plurals and feminines are
+# covered ("planifié", "planifiées", "préservés", ...).
+_ACTION_STEMS = (
     "créé",
-    "créée",
-    "créés",
-    "créées",
     "généré",
-    "générée",
     "planifié",
-    "planifiée",
     "déplacé",
-    "déplacée",
     "modifié",
-    "modifiée",
     "supprimé",
-    "supprimée",
     "confirmé",
-    "confirmée",
     "ajouté",
-    "ajoutée",
     "envoyé",
-    "envoyée",
     "programmé",
-    "programmée",
     "effectué",
-    "effectuée",
     "fait",
-    "faite",
     "mémorisé",
-    "mémorisée",
     "retenu",
-    "retenue",
     "enregistré",
-    "enregistrée",
+    "préservé",
+    "maintenu",
+    "conservé",
+    "inscrit",
+    "annulé",
+    "effacé",
 )
-
 _CLAIM_RE = re.compile(
-    r"\b(" + "|".join(re.escape(verb) for verb in _ACTION_VERBS) + r")\b",
+    r"\b(?:" + "|".join(f"{stem}\\w*" for stem in _ACTION_STEMS) + r")\b",
     re.IGNORECASE,
+)
+_FIRST_PERSON_RE = re.compile(
+    r"\b(j'ai|j’ai|je viens de|nous avons|on a)\b", re.IGNORECASE
 )
 _NEGATION_RE = re.compile(
-    r"\b(pas|non|jamais|annul\w*|refus\w*|échou\w*|impossible|pending|waiting)\b",
+    r"\b(pas|non|jamais|aucun\w*|rien|refus\w*|échou\w*|impossible|pending|waiting)\b",
     re.IGNORECASE,
+)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+@dataclass(frozen=True)
+class _SideEffectRule:
+    """A domain claim that requires one of the listed tool mutations."""
+
+    domain: re.Pattern[str]
+    claim: re.Pattern[str]
+    tools: frozenset[str]
+
+
+_SIDE_EFFECT_RULES = (
+    _SideEffectRule(
+        domain=re.compile(
+            r"(séance|planning|calendrier|créneau|agenda|emploi du temps)",
+            re.IGNORECASE,
+        ),
+        claim=re.compile(
+            r"(planifi\w*|déplac\w*|programm\w*|inscrit\w*|préserv\w*|maintenu\w*|inchang\w*)",
+            re.IGNORECASE,
+        ),
+        tools=frozenset({"schedule_roadmap", "create_event"}),
+    ),
+    _SideEffectRule(
+        domain=re.compile(r"(parcours|roadmap)", re.IGNORECASE),
+        claim=re.compile(r"(génér\w*|créé\w*)", re.IGNORECASE),
+        tools=frozenset({"generate_roadmap"}),
+    ),
+    _SideEffectRule(
+        domain=re.compile(
+            r"(planification|séance|événement|calendrier)", re.IGNORECASE
+        ),
+        claim=re.compile(r"(supprim\w*|annul\w*|effac\w*)", re.IGNORECASE),
+        tools=frozenset({"cancel_event", "reset_schedule"}),
+    ),
 )
 
 
@@ -98,23 +128,42 @@ class EvidenceLedger:
 def verify_answer(answer: str | None, evidence: EvidenceLedger) -> None:
     """Reject past-tense action claims that have no verified tool evidence.
 
-    The check is intentionally conservative: explicit negations and cancelled
-    or refused actions are allowed without evidence, while an unqualified claim
-    such as "j'ai déplacé la séance" requires at least one verified mutation.
+    Checks are scoped per sentence: a negation only excuses the claim it
+    belongs to, not every claim in a long answer. Claims about the planning,
+    the roadmap or a deletion must be backed by the matching tool, so a
+    ``remember`` mutation cannot vouch for a scheduling statement.
     """
 
     if not answer:
         return
-    if not _CLAIM_RE.search(answer):
-        return
-    if _NEGATION_RE.search(answer):
-        return
-    if evidence.entries:
-        return
-    raise VerificationError(
-        "L'assistant affirme une action sans preuve d'exécution vérifiée.",
-        details={"answer": answer},
-    )
+    available = {entry.tool_name for entry in evidence.entries}
+    for sentence in _SENTENCE_SPLIT_RE.split(answer):
+        if not sentence.strip() or _NEGATION_RE.search(sentence):
+            continue
+
+        matched_rule = False
+        for rule in _SIDE_EFFECT_RULES:
+            if rule.domain.search(sentence) and rule.claim.search(sentence):
+                matched_rule = True
+                if not rule.tools & available:
+                    raise VerificationError(
+                        "L'assistant affirme une action sans preuve d'exécution vérifiée.",
+                        details={"sentence": sentence[:500]},
+                    )
+
+        # Fallback for first-person claims outside a known domain: any
+        # verified mutation is enough. Third-person prose ("les transformers
+        # ont été créés en 2017") is explanatory, not a side-effect claim.
+        if (
+            not matched_rule
+            and not evidence.entries
+            and _CLAIM_RE.search(sentence)
+            and _FIRST_PERSON_RE.search(sentence)
+        ):
+            raise VerificationError(
+                "L'assistant affirme une action sans preuve d'exécution vérifiée.",
+                details={"sentence": sentence[:500]},
+            )
 
 
 __all__ = ["EvidenceLedger", "ToolEvidence", "verify_answer"]

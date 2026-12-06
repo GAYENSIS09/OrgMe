@@ -71,11 +71,37 @@ class SchedulingService:
             for event in existing_events
             if event.kind in (EventKind.FIXED, EventKind.LOCKED)
         ]
-        flexible_by_activity = {
-            event.activity_id: event
+        roadmap_activity_ids = {activity.id for activity in activities}
+
+        # Only this roadmap's flexible sessions are re-planned. Everything
+        # else (other roadmaps' sessions, fixed routines, imported calendar
+        # events) is busy time: ignoring it is what produced overlapping
+        # sessions across roadmaps.
+        flexible_by_activity: dict[str, CalendarEvent] = {}
+        replanned_event_ids: set[str] = set()
+        for event in existing_events:
+            if (
+                event.kind != EventKind.FLEXIBLE
+                or event.activity_id not in roadmap_activity_ids
+            ):
+                continue
+            replanned_event_ids.add(event.id)
+            if event.activity_id in flexible_by_activity:
+                # A previous scheduling run left a duplicate session: cancel
+                # it instead of stacking another event on the same slot.
+                event.status = EventStatus.CANCELLED
+                await self.session.flush()
+                continue
+            flexible_by_activity[event.activity_id] = event
+
+        external_events = [
+            event
             for event in existing_events
-            if event.activity_id and event.kind == EventKind.FLEXIBLE
-        }
+            if event.id not in replanned_event_ids
+            # Generated breaks are not commitments; they are rebuilt with
+            # every schedule run and must not block future sessions.
+            and event.kind != EventKind.BUFFER
+        ]
 
         before_snapshot = {
             "roadmap_id": roadmap.id,
@@ -122,13 +148,14 @@ class SchedulingService:
         )
         reminders_enabled = preference.reminders_enabled if preference else True
 
-        occupied = (
-            [
-                (_as_utc(event.start_at), _as_utc(event.end_at))
-                for event in fixed_events
-            ]
-            if request.preserve_fixed
-            else []
+        # Every existing event is preserved, whatever preserve_fixed says:
+        # fixed routines and sessions from other roadmaps are commitments.
+        occupied = [
+            (_as_utc(event.start_at), _as_utc(event.end_at))
+            for event in external_events
+        ]
+        daily_cap = _daily_minutes(
+            weekly_goal_minutes, weekly_availability, max_minutes
         )
         events_created = 0
         events_moved = 0
@@ -137,6 +164,17 @@ class SchedulingService:
         omitted: list[str] = []
         scheduled_events: list[CalendarEvent] = []
 
+        # Spread the activities over the requested horizon instead of packing
+        # them into the first available days: activity i is not scheduled
+        # before its proportional slot. Unavailable days simply push it to the
+        # next usable day, so nothing is lost.
+        horizon_days = max(1, request.days)
+        activity_count = max(1, len(activities))
+        earliest_day = {
+            activity.id: (index * horizon_days) // activity_count
+            for index, activity in enumerate(activities)
+        }
+
         local_start = _local_date(request.start_date, local_tz)
         for day_offset in range(request.days):
             day = local_start + relativedelta(days=day_offset)
@@ -144,6 +182,9 @@ class SchedulingService:
             week_key = (iso_year, iso_week)
             if weekly_used.get(week_key, 0) >= weekly_goal_minutes:
                 continue
+            # Spread the weekly goal over the week instead of packing every
+            # activity into the first available window.
+            daily_used = 0
             if _weekday_key(day) in weekly_availability:
                 day_windows = weekly_availability[_weekday_key(day)]
                 if not day_windows:
@@ -162,10 +203,14 @@ class SchedulingService:
                     for activity in list(activities):
                         if activity.id in omitted:
                             continue
+                        if day_offset < earliest_day.get(activity.id, 0):
+                            continue
                         duration = max(
                             min_minutes,
                             min(max_minutes, activity.estimated_minutes),
                         )
+                        if daily_used and daily_used + duration > daily_cap:
+                            continue
                         end = cursor + timedelta(minutes=duration)
                         if end > window_end:
                             continue
@@ -201,6 +246,7 @@ class SchedulingService:
                         scheduled_events.append(event)
                         omitted.append(activity.id)
                         weekly_used[week_key] = weekly_used.get(week_key, 0) + duration
+                        daily_used += duration
                         cursor = end
 
                         if break_after_min and duration >= break_after_min:
@@ -277,6 +323,22 @@ class SchedulingService:
                 activity.id for activity in activities if activity.id not in omitted
             ],
         )
+
+
+def _daily_minutes(
+    weekly_goal: int, availability: dict, max_minutes: int
+) -> int:
+    """Study minutes per day that spread the weekly goal over the week.
+
+    At least one maximum-size session must fit per day, otherwise a small
+    weekly goal would starve every day after the first activity.
+    """
+
+    active_days = [
+        key for key, windows in (availability or {}).items() if windows
+    ]
+    divisor = max(1, len(active_days) if active_days else 5)
+    return max(max_minutes, weekly_goal // divisor)
 
 
 def _as_utc(value: datetime) -> datetime:

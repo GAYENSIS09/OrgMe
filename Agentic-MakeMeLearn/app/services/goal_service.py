@@ -6,7 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.db.models.goal import Goal
+from app.repositories.activity_repository import ActivityRepository
+from app.repositories.calendar_repository import CalendarRepository
 from app.repositories.goal_repository import GoalRepository
+from app.repositories.roadmap_repository import RoadmapRepository
 from app.schemas.goal import GoalCreate, GoalRead, GoalUpdate
 
 
@@ -34,6 +37,24 @@ class GoalService:
                 limit=limit, order_by=Goal.created_at.desc()
             )
         ]
+
+    async def delete(self, goal_id: str) -> None:
+        """Delete a goal and its roadmaps, including their scheduled sessions."""
+
+        goal = await self.goals.get(goal_id)
+        if goal is None:
+            raise NotFoundError("Goal not found")
+        roadmaps = RoadmapRepository(self.session, self.user_id)
+        activities = ActivityRepository(self.session, self.user_id)
+        calendar = CalendarRepository(self.session, self.user_id)
+        for roadmap in await roadmaps.list_for_goal(goal_id, limit=100):
+            activity_ids = {
+                activity.id
+                for activity in await activities.list_for_roadmap(roadmap.id)
+            }
+            await calendar.delete_for_activities(activity_ids)
+        await self.goals.delete(goal)
+        await self.session.commit()
 
     async def update(self, goal_id: str, patch: GoalUpdate) -> GoalRead:
         goal = await self.goals.get(goal_id)

@@ -426,7 +426,7 @@ fun HomeScreen(
                     ) {
                         EditorialAgendaSection(state, onNavigate)
                         NotificationsEditorialSection(
-                            state.notifications,
+                            state.notifications.filter { it.readAt == null },
                             state.unreadNotificationCount,
                             onMarkNotificationRead,
                             onOpenNotification
@@ -444,7 +444,7 @@ fun HomeScreen(
                     EditorialAgendaSection(state, onNavigate)
                     GoalsEditorialSection(state, onNavigate)
                     NotificationsEditorialSection(
-                        state.notifications,
+                        state.notifications.filter { it.readAt == null },
                         state.unreadNotificationCount,
                         onMarkNotificationRead,
                         onOpenNotification

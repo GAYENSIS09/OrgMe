@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import Any
 
@@ -14,6 +15,8 @@ from app.agents.schemas.config import AgentProfile
 from app.agents.subagents.specs import deepagents_subagents
 from app.capabilities.skills.loader import render_skills
 
+logger = logging.getLogger(__name__)
+
 _SKILLS_BY_PROFILE: dict[str, tuple[str, ...]] = {
     "general": ("research", "document-analysis", "coding"),
     "document_analyst": ("document-analysis",),
@@ -23,6 +26,23 @@ _SKILLS_BY_PROFILE: dict[str, tuple[str, ...]] = {
 }
 
 
+class ResilientSummarizationMiddleware(SummarizationMiddleware):
+    """Best-effort context summarization.
+
+    A summary is an optimization: when its provider is rate-limited or its
+    quota is exhausted, the run should continue with the full context instead
+    of failing. The base middleware lets that provider error escape and kills
+    the whole agent run, so swallow it here and keep going.
+    """
+
+    async def abefore_model(self, state: Any, runtime: Any) -> Any:
+        try:
+            return await super().abefore_model(state, runtime)
+        except Exception as exc:  # noqa: BLE001 - summarization must never fail a run
+            logger.warning("Context summarization skipped: %s", exc)
+            return None
+
+
 def build_agent(
     profile: AgentProfile,
     *,
@@ -30,6 +50,7 @@ def build_agent(
     tools: list[BaseTool],
     checkpointer: Any = None,
     middleware: Sequence[AgentMiddleware[Any, Any]] = (),
+    summary_model: Any | None = None,
 ) -> Any:
     """Compile a DeepAgents graph for one profile and one user-scoped tool set.
 
@@ -54,8 +75,11 @@ def build_agent(
     interrupt_on.update(sensitive_tools(list(profile.tools)))
     interrupt_on.update(profile.interrupt_on)
     agent_middleware = [
-        SummarizationMiddleware(
-            model=model,
+        ResilientSummarizationMiddleware(
+            # Summaries get their own route when one is configured: the main
+            # model may be a small-TPM free tier that cannot serve both the
+            # conversation and the summary request at the same time.
+            model=summary_model or model,
             trigger=("tokens", 6000),
             keep=("messages", 10),
         ),

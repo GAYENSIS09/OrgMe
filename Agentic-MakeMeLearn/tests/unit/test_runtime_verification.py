@@ -25,6 +25,41 @@ def test_verified_action_claim_is_allowed() -> None:
 
 def test_negated_claim_does_not_require_evidence() -> None:
     verify_answer("Je n'ai pas modifié ton emploi du temps.", EvidenceLedger())
+    verify_answer("Je n'ai rien modifié.", EvidenceLedger())
+
+
+def test_negation_is_scoped_to_its_own_sentence() -> None:
+    """A negation elsewhere must not excuse an unverified claim."""
+
+    answer = (
+        "Je n'ai pas encore touché aux ressources. "
+        "En revanche, j'ai planifié toutes tes séances sur trois semaines."
+    )
+    with pytest.raises(VerificationError):
+        verify_answer(answer, EvidenceLedger())
+
+
+def test_preservation_claim_requires_scheduling_evidence() -> None:
+    answer = (
+        "Vos séances de sport et de rédaction du journal restent inchangées."
+    )
+    with pytest.raises(VerificationError):
+        verify_answer(answer, EvidenceLedger())
+
+    ledger = EvidenceLedger()
+    ledger.add("create_event", "calendar_event", "event-1")
+    verify_answer(answer, ledger)
+
+
+def test_unrelated_mutation_does_not_vouch_for_scheduling() -> None:
+    ledger = EvidenceLedger()
+    ledger.add("remember", "memory_entry", "memory-1")
+    with pytest.raises(VerificationError):
+        verify_answer("J'ai planifié tes séances.", ledger)
+
+
+def test_explanatory_prose_is_not_a_side_effect_claim() -> None:
+    verify_answer("Les transformers ont été créés en 2017.", EvidenceLedger())
 
 
 async def test_event_bus_streams_and_closes_on_terminal_event() -> None:

@@ -17,6 +17,9 @@ _TOOL_POLICY: dict[str, frozenset[str]] = {
             "remember",
             "recall_memory",
             "schedule_roadmap",
+            "create_event",
+            "cancel_event",
+            "reset_schedule",
             "search_web",
         }
     ),
@@ -40,6 +43,9 @@ _TOOL_POLICY: dict[str, frozenset[str]] = {
             "list_roadmaps",
             "schedule_roadmap",
             "create_reminder",
+            "create_event",
+            "cancel_event",
+            "reset_schedule",
         }
     ),
     "supervisor": frozenset(
@@ -51,6 +57,9 @@ _TOOL_POLICY: dict[str, frozenset[str]] = {
             "generate_roadmap",
             "list_roadmaps",
             "schedule_roadmap",
+            "create_event",
+            "cancel_event",
+            "reset_schedule",
             "confirm_activity",
             "add_note",
             "remember",
@@ -62,6 +71,7 @@ _TOOL_POLICY: dict[str, frozenset[str]] = {
 _SENSITIVE_TOOLS = frozenset(
     {
         "schedule_roadmap",
+        "reset_schedule",
         "confirm_activity",
         "add_note",
     }

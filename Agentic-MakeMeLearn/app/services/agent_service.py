@@ -16,10 +16,14 @@ from app.agents.schemas.config import AgentProfile, RunOutcome
 from app.backends.filesystem_backend import FilesystemBackend
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError
-from app.db.enums import RunStatus
+from app.db.enums import ApprovalStatus, RunStatus
 from app.db.models.run import Run
-from app.models.factory import build_agent_models, build_fallback_middleware
-from app.models.routing import ModelRouter
+from app.models.factory import (
+    build_agent_models,
+    build_fallback_middleware,
+    create_chat_model,
+)
+from app.models.routing import ModelRouter, RoutingRequest, TaskKind
 from app.repositories.approval_repository import ApprovalRepository
 from app.repositories.resource_repository import ResourceRepository
 from app.repositories.run_repository import RunRepository
@@ -50,9 +54,47 @@ class AgentService:
         self.resources = ResourceRepository(session, user_id)
         router = None if model is not None else ModelRouter(settings)
         self.model, _ = build_agent_models(settings, override=model, router=router)
+        self.summary_model = self._resolve_summary_model(settings, router, model)
         self.fallback_middleware = build_fallback_middleware(
             settings, override=model, router=router
         )
+
+    def _resolve_summary_model(
+        self,
+        settings: Settings,
+        router: ModelRouter | None,
+        override: Any | None,
+    ) -> Any | None:
+        """Pick the context-summarization model.
+
+        Summaries otherwise compete with the conversation itself for the same
+        tokens-per-minute quota, which is exactly how a run dies on a small
+        free-tier limit. Prefer a different provider than the main route; an
+        explicitly configured ``SUMMARIZATION_MODEL`` always wins.
+        """
+
+        if override is not None:
+            return override
+        if router is None:
+            return None
+        if settings.summarization_model:
+            route = router.resolve(
+                RoutingRequest(
+                    task=TaskKind.CHAT,
+                    preferred_model=settings.summarization_model,
+                )
+            )
+            if route is not None:
+                return create_chat_model(route)
+
+        primary_routes = router.candidates(RoutingRequest(task=TaskKind.TOOLS))
+        primary_provider = primary_routes[0].provider.id if primary_routes else None
+        routes = router.candidates(RoutingRequest(task=TaskKind.CHAT))
+        alternatives = [
+            route for route in routes if route.provider.id != primary_provider
+        ]
+        selected = alternatives or routes
+        return create_chat_model(selected[0]) if selected else None
 
     def _runtime(self, checkpointer: Any) -> AgentRuntime:
         return AgentRuntime(
@@ -63,6 +105,7 @@ class AgentService:
             checkpointer=checkpointer,
             fallback_middleware=self.fallback_middleware,
             model_override=self.model_override,
+            summary_model=self.summary_model,
         )
 
     @asynccontextmanager
@@ -149,13 +192,51 @@ class AgentService:
     async def decide(
         self, approval_id: str, decision: ApprovalDecision
     ) -> RunOutcome:
+        """Queue a human decision for the worker; safe to call repeatedly.
+
+        Resuming runs a full agent turn, so it must not happen inside the HTTP
+        request: a provider error would surface as a 500 and the client would
+        retry the same approval forever. Idempotent: when the approval is
+        already decided (or the run is no longer interrupted) the current run
+        state is returned instead of 404/409.
+        """
+
         approval = await self.approvals.get(approval_id)
         if approval is None:
             raise NotFoundError("Approval not found")
-        async with self._saver() as saver:
-            return await self._runtime(saver).resume(
-                approval.run_id, approval.id, decision
-            )
+        run = await self.runs.get(approval.run_id)
+        if run is None:
+            raise NotFoundError("Run not found")
+
+        approvals = [
+            ApprovalRead.model_validate(item)
+            for item in await self.approvals.list_for_run(run.id)
+        ]
+        outcome = RunOutcome(
+            run_id=run.id,
+            thread_id=str((run.input_data or {}).get("thread_id", "")),
+            status=run.status,
+            approvals=approvals,
+        )
+        if (
+            approval.status != ApprovalStatus.PENDING
+            or run.status != RunStatus.INTERRUPTED
+        ):
+            return outcome
+
+        # Import lazily so API-only commands do not initialize Celery.
+        from app.workers.tasks import resume_agent_run  # pylint: disable=import-outside-toplevel
+
+        resume_agent_run.apply_async(
+            kwargs={
+                "user_id": self.user_id,
+                "run_id": run.id,
+                "approval_id": approval.id,
+                "approved": decision.approved,
+                "reason": decision.reason,
+            }
+        )
+        return outcome
 
     async def ensure_run(self, run_id: str) -> Any:
         run = await self.runs.get(run_id)
